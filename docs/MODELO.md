@@ -51,7 +51,7 @@ Comparación con la tabla Cp de ROSCO, calculada con otro programa (CCBlade), en
 
 Sin inclinación, conicidad ni perfil vertical el mismo método da 0,488: esas tres condiciones explican la diferencia entre
 valores publicados. Límites: no hay retardo de la estela ni pérdida dinámica, así que en transitorios rápidos las cargas
-son aproximadas. Con desalineación no se corrige la estela oblicua; por eso el control llega solo a ±60°, y a partir de
+son aproximadas. Con desalineación no se corrige la estela oblicua; por encima de 45° de error medio la turbina se para, y a partir de
 unos 30° el resultado es orientativo.
 
 ## Dinámica y control
@@ -66,8 +66,20 @@ unos 30° el resultado es orientativo.
 - Paso: PI de ganancia programada de NREL, sin acumulación en los topes, con velocidad máxima de 8°/s. Accionamiento ideal.
 - Las constantes son las del controlador de referencia de NREL. No se ha podido releer el informe original desde el
   entorno de desarrollo para contrastar el ángulo de programación de ganancia (6,30°).
-- Protecciones, supuestas: velocidad superior al 120 % de la nominal o viento medio (filtro de 10 s) superior a 25 m/s.
-  Las palas van a bandera y el generador se desconecta.
+- Ajuste: Kp, Ki y la ganancia del par multiplican los valores de NREL. Kd es un término añadido sobre la velocidad filtrada;
+  NREL no lo usa. Al cambiar Ki el integrador se reajusta para que las palas no salten.
+- Protecciones, supuestas: velocidad superior al 120 % de la nominal, viento medio (filtro de 10 s) superior a 25 m/s o error
+  medio de orientación superior a 45°. Las palas van a bandera a 8°/s y el generador se desconecta. Quedan enclavadas.
+- Parada normal: palas a bandera a 2°/s (supuesto), con el generador conectado hasta la velocidad mínima.
+- Parada de emergencia: como una protección, más el freno del eje rápido de NREL (28,1 kN·m en 0,6 s), que sigue puesto hasta
+  rearmar. El freno se modela como rozamiento seco; no se calcula su temperatura.
+
+## Orientación
+
+- La góndola gira a 0,3°/s, el valor de NREL, sin aceleración ni consumo de los motores. No se calculan cargas giroscópicas.
+- Automática, con valores supuestos: el error se promedia con un filtro de 10 s, los motores arrancan al pasar de 8° y paran al
+  bajar de 0,5°. La dirección del viento cambia como mucho 1° por segundo.
+- La veleta es ideal: no la perturba el rotor.
 
 En régimen permanente, entre 5 y 25 m/s, la velocidad y la potencia en el eje quedan a menos del 5 % de las obtenidas con
 la tabla de ROSCO, y el paso a menos de 0,5°. La potencia eléctrica queda a menos del 5 % desde 8 m/s. Entre 5 y 7 m/s

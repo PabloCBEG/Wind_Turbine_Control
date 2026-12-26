@@ -3,7 +3,7 @@ import { useThree } from '@react-three/fiber';
 import { CameraControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { DEG, hubHeight } from '../model/turbine';
-import { useLab } from '../ui/lab';
+import { live } from '../ui/lab';
 import { useStore, type View } from '../ui/store';
 
 /** Encuadres predefinidos: centro y radio (m) en el marco de la góndola, y dirección desde la que se mira. */
@@ -35,7 +35,7 @@ export function CameraRig() {
       center = sphere.center; radius = Math.max(sphere.radius, 0.6);
       dir = c.getPosition(new THREE.Vector3()).sub(c.getTarget(new THREE.Vector3()));
     } else {
-      const v = VIEWS[view.name], up = s.explode, turn = new THREE.Vector3(0, 1, 0), a = v.fixed ? 0 : -useLab.getState().inputs.yaw * DEG;
+      const v = VIEWS[view.name], up = s.explode, turn = new THREE.Vector3(0, 1, 0), a = v.fixed ? 0 : -(live.frame?.sample.heading ?? 0) * DEG;
       center = new THREE.Vector3(...v.center); dir = new THREE.Vector3(...v.from);
       radius = v.radius * (1 + up * (v.radius < 20 && !v.fixed ? 0.9 : 0.1));
       if (up && !v.fixed && v.radius < 20) center.add(new THREE.Vector3(view.name === 'generador' ? 7.5 : view.name === 'buje' ? -8 : 2.5, 5, 0).multiplyScalar(up));

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { LESSONS } from '../../content/lessons';
-import { setClock, setInputs, useLab } from '../lab';
+import { command, setClock, setInputs, useLab } from '../lab';
 
 export function LessonPanel() {
   const [n, setN] = useState(0), [i, setI] = useState(0), [answers, setAnswers] = useState<Record<string, number>>({});
@@ -19,7 +19,7 @@ export function LessonPanel() {
       {step.text.map((t) => <p key={t}>{t}</p>)}
       {step.equation && <><div className="equation" dangerouslySetInnerHTML={{ __html: step.equation.math }} /><p className="help">{step.equation.symbols}</p></>}
       <h3>{step.prompt ?? 'Pruébalo con viento de'}</h3>
-      <div className="toggles">{step.conditions.map((c) => <button key={c.label} className="toggle" aria-pressed={Object.entries(c.inputs).every(([k, v]) => inputs[k as keyof typeof inputs] === v)} onClick={() => { setInputs(c.inputs); setClock({ running: true }); }}>{c.label}</button>)}</div>
+      <div className="toggles">{step.conditions.map((c) => <button key={c.label} className="toggle" aria-pressed={Object.entries(c.inputs).every(([k, v]) => inputs[k as keyof typeof inputs] === v)} onClick={() => { setInputs(c.inputs); command('rearm'); setClock({ running: true }); }}>{c.label}</button>)}</div>
       {sample && <dl className="values">{step.readings(sample).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
       <fieldset className="question">
         <legend>{step.question.text}</legend>

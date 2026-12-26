@@ -5,6 +5,7 @@ import { nf, power } from '../format';
 import { HISTORY, live, setInputs, useLab } from '../lab';
 import { BLUE, ORANGE, Plot } from '../Plot';
 import { Slider } from '../Slider';
+import { idleReason } from '../Status';
 
 const PHASES = [BLUE, ORANGE, '#00936f'], WINDOW = 80; // ms
 const mvar = (q: number) => `${nf(q / 1e6, 2)} Mvar`;
@@ -39,7 +40,7 @@ export function GridPanel() {
   const apparent = Math.hypot(g.gridPower, g.reactive);
   const h = live.history, to = Math.max(HISTORY, s.time);
   const [title, help] = {
-    abierto: ['Desconectado de la red', s.trip ? 'La protección ha abierto el interruptor.' : 'El rotor gira demasiado despacio. Se conectará al llegar a 6,9 rpm.'],
+    abierto: ['Desconectado de la red', idleReason(s)],
     magnetizando: ['Sincronizando', `El convertidor crea en el estátor una tensión igual a la de la red. Diferencia: ${nf((g.syncError ?? 1) * 100)} %. El interruptor se cierra por debajo del ${nf(POWER_ELECTRONICS.syncTolerance * 100)} %.`],
     cerrado: ['Conectado a la red', 'El estátor está unido a la red de 50 Hz; el rotor, a través del convertidor.'],
   }[g.breaker];

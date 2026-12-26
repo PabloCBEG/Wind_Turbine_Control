@@ -42,7 +42,7 @@ function Dimension({ a, b, text }: { a: Vec3; b: Vec3; text: string }) {
 /** Ejes y cotas del modo ingeniería. Solo tienen sentido con la turbina montada. */
 export function Guides() {
   const show = useStore((s) => s.guides && s.explode < 0.02);
-  const yaw = useLab((s) => s.inputs.yaw), view = useStore((s) => s.view.name);
+  const yaw = useLab((s) => s.frame?.sample.heading ?? 0), view = useStore((s) => s.view.name);
   if (!show) return null;
   const R = NREL.tipRadius * Math.cos(NREL.precone * DEG);
   const far = view === 'conjunto' || view === 'rotor';

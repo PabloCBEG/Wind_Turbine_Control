@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { drivetrainAngles, meshExternal } from '../engine/kinematics';
 import { DEG, GEARBOX, NREL, highSpeedOffset, towerSections } from '../model/turbine';
-import { live, sinceFrame, useLab } from '../ui/lab';
+import { live, sinceFrame } from '../ui/lab';
 import { useStore } from '../ui/store';
 import { BladeForces, FieldWave, WindProfile } from './Vectors';
 import { bladeGeometry } from './geometry/blade';
@@ -195,7 +195,7 @@ export function Turbine() {
   const normal = useMemo(() => new THREE.Vector3(), []);
 
   useFrame(() => {
-    const yawAngle = -useLab.getState().inputs.yaw * DEG;
+    const yawAngle = -(live.frame?.sample.heading ?? 0) * DEG;
     if (live.frame) {
       const { sample } = live.frame;
       motion.azimuth = sample.azimuth + sample.omega * sinceFrame();

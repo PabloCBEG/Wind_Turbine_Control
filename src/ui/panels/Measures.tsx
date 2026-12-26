@@ -2,20 +2,9 @@ import { BETZ } from '../../engine/aero';
 import type { Sample } from '../../engine/simulation';
 import { DEG, RPM } from '../../model/turbine';
 import { nf, power } from '../format';
-import { command, HISTORY, live, useLab } from '../lab';
+import { HISTORY, live, useLab } from '../lab';
 import { BLUE, Plot } from '../Plot';
-
-const STATUS: Record<Sample['status'], [string, string]> = {
-  'sin-produccion': ['Sin producción', 'El rotor gira demasiado despacio para conectar el generador.'],
-  conectando: ['Conectando', 'El generador iguala su tensión a la de la red antes de cerrar el interruptor.'],
-  parcial: ['Carga parcial', 'El par del generador se ajusta para aprovechar el máximo viento posible.'],
-  nominal: ['Potencia nominal', 'Sobra viento: las palas giran sobre su eje para no pasar de 5 MW.'],
-  parada: ['Parada de protección', ''],
-};
-const TRIP = {
-  sobrevelocidad: 'El rotor superó 14,5 rpm. Las palas van a bandera y el generador se desconecta.',
-  viento: 'El viento medio superó 25 m/s. Las palas van a bandera y el generador se desconecta.',
-};
+import { StatusCard } from '../Status';
 
 export function Measures() {
   const frame = useLab((s) => s.frame);
@@ -23,7 +12,6 @@ export function Measures() {
   const s = frame.sample, h = live.history, x = h.map((p) => p.time), to = Math.max(HISTORY, s.time);
   const chart = { x, xRange: [to - HISTORY, to] as [number, number], xUnit: 's', xDigits: 1, sync: 'tiempo' };
   const line = (f: (p: Sample) => number) => [{ name: 'valor', color: BLUE, values: h.map(f) }];
-  const [name, help] = STATUS[s.status];
   const flow: [string, number, string][] = [
     ['Viento que cruza el rotor', s.windPower, ''],
     ['Captada por el rotor', s.rotorPower, s.cp === null ? '' : `Cp ${nf(s.cp, 3)}`],
@@ -41,10 +29,7 @@ export function Measures() {
   ];
   return (
     <>
-      <div className={`status ${s.status}`} data-testid="estado">
-        <b>{name}</b><p>{s.trip ? TRIP[s.trip] : help}</p>
-        {s.trip && <button className="toggle" disabled={!frame.canRearm} onClick={() => command('rearm')}>{frame.canRearm ? 'Volver a arrancar' : 'Esperando a que baje el viento y pare el rotor'}</button>}
-      </div>
+      <StatusCard />
       <h3>De viento a electricidad</h3>
       <ul className="flow">
         {flow.map(([label, w, note]) => (

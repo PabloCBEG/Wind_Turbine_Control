@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { DEG, LIMITS } from '../model/turbine';
 import { COLORS } from '../scene/Vectors';
 import { nf } from './format';
-import { command, resetLab, setClock, setInputs, useLab } from './lab';
+import { command, resetLab, setClock, setInputs, startTurbine, useLab } from './lab';
 import { Slider } from './Slider';
 import { useStore } from './store';
 
@@ -51,13 +51,17 @@ function Operate() {
       <div className="sliders">
         <Slider id="viento" label="Viento" value={i.wind} {...LIMITS.wind} step={0.5} unit="m/s" digits={1} onChange={(wind) => setInputs({ wind })} />
         <Slider id="paso" label="Paso de pala" value={i.autoPitch ? pitch : i.pitch} {...LIMITS.pitch} step={0.5} unit="°" digits={1} disabled={i.autoPitch} onChange={(v) => setInputs({ pitch: v })} />
-        <Slider id="orientacion" label="Desalineación" value={i.yaw} {...LIMITS.yaw} step={1} unit="°" onChange={(yaw) => setInputs({ yaw })} />
+        <Slider id="direccion" label="Dirección del viento" value={i.direction} {...LIMITS.direction} step={1} unit="°" onChange={(direction) => setInputs({ direction })} />
         <Slider id="perfil" label="Viento según altura" value={i.shear} {...LIMITS.shear} step={0.05} unit="" digits={2} onChange={(shear) => setInputs({ shear })} />
       </div>
       <div className="readouts">
         <button className="toggle" onClick={() => setClock({ running: !running })}>{running ? 'Pausar' : 'Continuar'}</button>
         <button className="toggle" disabled={!running || !!frame?.gusting} onClick={() => command('gust')}>{frame?.gusting ? 'Ráfaga en curso' : 'Lanzar ráfaga'}</button>
         <Toggle on={i.autoPitch} onClick={() => setInputs(i.autoPitch ? { autoPitch: false, pitch: Math.round(pitch * 2) / 2 } : { autoPitch: true })}>Paso automático</Toggle>
+        {i.order === 'marcha' && !frame?.sample.trip
+          ? <button className="toggle" onClick={() => setInputs({ order: 'paro' })}>Parar</button>
+          : <button className="toggle" disabled={!!frame?.sample.trip && !frame.canRearm} onClick={startTurbine}>Arrancar</button>}
+        <button className="toggle danger" disabled={frame?.sample.trip === 'emergencia'} onClick={() => setInputs({ order: 'emergencia' })}>Parada de emergencia</button>
         <label className="speed" htmlFor="tiempo">Tiempo
           <select id="tiempo" value={timeScale} onChange={(e) => setClock({ timeScale: +e.target.value })}>
             <option value={5}>5 veces más rápido</option><option value={1}>real</option><option value={0.1}>10 veces más lento</option><option value={0.01}>100 veces más lento</option>

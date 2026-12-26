@@ -117,9 +117,12 @@ test('despiece, corte, ocultar, paso y orientación actúan sobre la geometría'
   await expect.poll(async () => (await sample(page)).pitch, { timeout: 25000 }).toBeCloseTo(Math.PI / 2, 2); // 8° por segundo
   await expect.poll(leadingEdge).toBeLessThan(flat - 1);
   const centre = async () => { const b = await drawn(page, 'buje'); return (b.lo[2] + b.hi[2]) / 2; };
-  await page.locator('#orientacion').fill('60'); // horario desde arriba: el buje pasa de −X hacia −Z
-  await expect.poll(() => page.evaluate(() => window.__lab.lab.getState().inputs.yaw)).toBe(60);
-  await expect.poll(centre).toBeLessThan(-3.5);
+  await panel(page, 'Control');
+  await page.getByRole('button', { name: 'Orientación automática' }).click();
+  await page.locator('#orientacion').fill('60'); // horario desde arriba: el buje pasa de −X hacia −Z, a 0,3° por segundo
+  await page.locator('#tiempo').selectOption('5');
+  await expect(page.getByTestId('motores')).toContainText('girando');
+  await expect.poll(centre, { timeout: 60000 }).toBeLessThan(-0.8);
 });
 
 test('los dos modos cambian la escena sin errores', async ({ page }) => {
@@ -160,8 +163,8 @@ test('cambiar el viento llega hasta la potencia, la curva y las fuerzas dibujada
     });
     return worst;
   })).toBeLessThan(0.02);
-  await panel(page, 'Curva');
-  await expect(page.locator('.plot canvas')).toHaveCount(3, { timeout: 20000 });
+  await panel(page, 'Rotor');
+  await expect(page.locator('.plot canvas')).toHaveCount(4, { timeout: 20000 });
 });
 
 test('embalamiento con paso fijo: la protección para y se puede volver a arrancar', async ({ page }) => {
@@ -190,6 +193,9 @@ test('la lección aplica condiciones y corrige las respuestas', async ({ page })
   await page.getByRole('button', { name: 'Lección siguiente' }).click();
   await expect(page.locator('.lab h2')).toHaveText('Tres ondas a la vez');
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Siguiente', exact: true }).click();
+  await page.getByRole('button', { name: 'Lección siguiente' }).click();
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Siguiente', exact: true }).click();
+  await expect(page.locator('.lab h2')).toHaveText('Dos maneras de parar');
   await page.getByRole('button', { name: 'Ir a los ensayos' }).click();
   await expect(page.getByRole('button', { name: 'Ejecutar ensayo' })).toBeVisible();
 });
@@ -205,7 +211,7 @@ test('un ensayo compara dos casos y exporta los datos', async ({ page }) => {
 });
 
 test('la sección de pala muestra el ángulo de ataque calculado', async ({ page }) => {
-  await panel(page, 'Pala');
+  await panel(page, 'Rotor');
   await pause(page);
   const attack = () => page.evaluate(() => (window.__lab.live.frame!.sections[0][12].attack * 180) / Math.PI);
   await expect.poll(async () => (await page.getByTestId('ataque').textContent()) === `${(await attack()).toFixed(1).replace('.', ',')}°`).toBe(true);
@@ -238,4 +244,29 @@ test('el panel de red sigue la consigna de reactiva y muestra la conexión', asy
   await expect(page.getByTestId('red-estado')).toContainText('Desconectado', { timeout: 60000 });
   await page.locator('#viento').fill('8');
   await expect(page.getByTestId('red-estado')).toContainText('Conectado', { timeout: 60000 });
+});
+
+test('se para, se arranca, y la emergencia queda enclavada', async ({ page }) => {
+  await panel(page, 'Control');
+  await page.locator('#tiempo').selectOption('5');
+  await page.getByRole('button', { name: 'Parar', exact: true }).click();
+  await expect(page.getByTestId('estado')).toContainText('Lista para arrancar', { timeout: 60000 });
+  await page.getByRole('button', { name: 'Arrancar', exact: true }).click();
+  await expect(page.getByTestId('estado')).toContainText('Carga parcial', { timeout: 60000 });
+  await page.getByRole('button', { name: 'Parada de emergencia' }).click();
+  await expect(page.getByTestId('estado')).toContainText('freno mecánico');
+  await page.getByRole('button', { name: 'Volver a arrancar' }).click({ timeout: 60000 });
+  await expect(page.getByTestId('estado')).toContainText('Arrancando');
+});
+
+test('el ajuste del controlador llega al motor y se puede deshacer', async ({ page }) => {
+  await panel(page, 'Control');
+  await page.locator('#viento').fill('16');
+  await page.locator('#ki').fill('8');
+  await page.locator('#tiempo').selectOption('5');
+  await expect.poll(async () => (await sample(page)).pitch, { timeout: 40000 }).toBeGreaterThan(0.1);
+  await page.getByRole('button', { name: 'Lanzar ráfaga' }).click();
+  await expect.poll(async () => Math.abs((await sample(page)).omega * (30 / Math.PI) - 12.1), { timeout: 40000 }).toBeGreaterThan(0.6);
+  await page.getByRole('button', { name: 'Volver a los valores de NREL' }).click();
+  await expect(page.locator('#ki')).toHaveValue('1');
 });
