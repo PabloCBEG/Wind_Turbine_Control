@@ -11,7 +11,7 @@ export const RPM = Math.PI / 30;
 /** De dónde sale un dato. La interfaz lo muestra siempre junto al valor. */
 export type Source = 'nrel' | 'derivado' | 'supuesto' | 'representativo';
 
-const TOWER_YOUNG = 210e9; // Pa, acero
+export const TOWER_YOUNG = 210e9; // Pa, acero
 const TOWER_DENSITY = 8500; // kg/m³, incluye pintura, pernos y bridas
 
 /** Diámetro medio y espesor de la torre deducidos de masa y rigidez por metro (tubo de pared delgada). */

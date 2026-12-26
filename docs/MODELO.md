@@ -86,6 +86,29 @@ la punta. Rigidez y masa salen de las tablas de NREL; amortiguamiento estructura
 que las pruebas comprueban en el tiempo. El rotor ve el viento menos la velocidad de la góndola, lo que amortigua la torre.
 La base es rígida y no se dibuja la flexión.
 
+## Flexión de la pala y tensión en la torre
+
+- Pala como viga de Euler-Bernoulli empotrada en la raíz, con la masa y las rigideces de NREL (`NRELOffshrBsline5MW_Blade.dat`), en
+  60 tramos. La rigidez fuera del plano combina las dos direcciones principales según torsión y paso.
+- Equilibrio estático con la carga aerodinámica de cada instante, más el efecto centrífugo, que endereza la pala, y la conicidad.
+- No incluye vibración propia, peso, flexión en el plano de giro ni torsión. La aerodinámica usa la pala recta y en la escena se dibuja recta.
+- Deformación unitaria: momento entre rigidez por medio espesor del perfil. La tensión que muestra la lección supone fibra de vidrio de
+  40 GPa; NREL no publica el laminado, así que es orientativa.
+- Torre: tensión en la base con el momento del muelle equivalente, que incluye su oscilación. No cuenta el peso ni el par del rotor.
+
+## Energía de un año
+
+- Distribución de Weibull integrada sobre la curva de potencia estacionaria, en intervalos de 0,05 m/s y años de 8.766 h.
+- La energía se mide en bornes del generador. Estelas, paradas y cables son un porcentaje que elige el usuario; no se calculan.
+- La curva supone viento constante: sin turbulencia, histéresis al volver de una parada por viento ni cambios de densidad.
+
+## Aprendizaje
+
+- Las soluciones de los ejercicios salen de los mismos parámetros que usa el motor. Se admite un 2 % de diferencia.
+- Los retos se comprueban con las muestras del motor, cada 0,1 s simulados, o con un ensayo aparte.
+- El progreso se guarda en `localStorage` o, en claude.ai, en la zona privada de cada persona. Solo se añaden logros, así que unir dos
+  equipos no pierde nada.
+
 ## Temperaturas, vigilancia y averías
 
 Todo es **supuesto** de este proyecto salvo que se diga otra cosa.

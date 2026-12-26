@@ -5,6 +5,7 @@ import { DEG, MONITOR, NREL, RPM, THERMAL } from '../model/turbine';
 import { nf, power } from './format';
 import { live, setInputs, TREND, useLab } from './lab';
 import { BLUE, ORANGE, Plot } from './Plot';
+import { record, useProgress } from './progress';
 import { STATUS, StatusCard, TRIP } from './Status';
 
 const ALARM: Record<Alarm, string> = {
@@ -43,7 +44,11 @@ function Gauge({ label, value, unit, digits = 0, max, warn, id }: { label: strin
 function Faults({ connected }: { connected: boolean }) {
   const fault = useLab((l) => l.inputs.fault), [secret, setSecret] = useState(false), [guess, setGuess] = useState<Fault | null>(null);
   const clear = () => { setInputs({ fault: null }); setSecret(false); setGuess(null); };
-  const hide = () => { setGuess(null); setSecret(true); setInputs({ fault: HIDDEN[Math.floor(Math.random() * HIDDEN.length)] }); };
+  const hide = () => { // primero las que aún no se han diagnosticado
+    const known = useProgress.getState().faults, left = HIDDEN.filter((f) => !known.includes(f)), from = left.length ? left : HIDDEN;
+    setGuess(null); setSecret(true); setInputs({ fault: from[Math.floor(Math.random() * from.length)] });
+  };
+  const choose = (f: Fault) => { if (guess === null && f === fault) record('faults', f); setGuess(f); };
   const solved = secret && guess === fault;
   return (
     <section className="card">
@@ -52,7 +57,7 @@ function Faults({ connected }: { connected: boolean }) {
       <div className="toggles">
         {(secret && !solved ? HIDDEN : CAUSES).map((f) => (
           <button key={f} className="toggle" aria-pressed={secret && !solved ? guess === f : fault === f}
-            onClick={() => { if (secret && !solved) setGuess(f); else { setSecret(false); setInputs({ fault: f }); } }}>{FAULTS[f][0]}</button>
+            onClick={() => { if (secret && !solved) choose(f); else { setSecret(false); setInputs({ fault: f }); } }}>{FAULTS[f][0]}</button>
         ))}
       </div>
       {secret && guess && <p className={`answer ${solved ? 'ok' : ''}`} role="status">{solved ? 'Correcto: esa era la avería.' : 'No es esa. Sigue observando.'}</p>}

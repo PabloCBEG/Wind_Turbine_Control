@@ -1,4 +1,5 @@
 import { DEG } from '../../model/turbine';
+import { Year } from './Year';
 import { nf, power } from '../format';
 import { useLab } from '../lab';
 import { idleReason } from '../Status';
@@ -52,6 +53,8 @@ export function EnergyPanel() {
         <div><dt>Torsión del eje lento</dt><dd>{nf(s.twist / DEG, 3)}°</dd></div>
       </dl>
       <p className="help">Las impedancias y tensiones del generador son supuestos típicos: NREL solo publica el rendimiento total. Corrientes por fase y tensiones entre fases, en valor eficaz.</p>
+      <h3>La energía de un año</h3>
+      <Year />
     </>
   );
 }

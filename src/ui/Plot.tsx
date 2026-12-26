@@ -12,6 +12,8 @@ interface Props {
   xRange?: [number, number]; yRange: [number, number]; height?: number;
   /** Punto de funcionamiento actual, en las unidades del gráfico. */
   point?: [number, number] | null;
+  /** Texto junto al título mientras no hay cursor, si el último dato no dice nada útil. */
+  rest?: string;
   /** Gráficos con la misma clave comparten el cursor. */
   sync?: string;
 }
@@ -24,6 +26,7 @@ export function Plot(p: Props) {
   const describe = (i: number | null | undefined) => {
     const { x, series, unit, digits = 1, xUnit, xDigits = 0, point } = props.current;
     if (!out.current) return;
+    if (i == null && props.current.rest !== undefined) { out.current.textContent = props.current.rest; return; }
     const at = i ?? null, k = at ?? x.length - 1;
     const values = at === null && point ? nf(point[1], digits) : series.filter((s) => s.values[k] != null).map((s) => (series.length > 1 ? `${s.name} ` : '') + nf(s.values[k]!, digits)).join(' · ');
     out.current.textContent = values ? `${values}${unit ? ` ${unit}` : ''}${at !== null ? ` a ${nf(x[k], xDigits)} ${xUnit}` : ''}` : '';

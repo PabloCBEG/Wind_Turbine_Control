@@ -11,6 +11,7 @@ import { compensated, DAMPING, gearboxLoss, resisting, STIFFNESS } from './drive
 import { Electrical, transformer, type ElectricalState, type Scope } from './electrical';
 import { generator } from './generator';
 import { Monitor, type Alarm } from './monitor';
+import { bendBlade, loadAlong, towerStress } from './structure';
 import { TOWER_DAMPING, TOWER_MASS, TOWER_STIFFNESS } from './tower';
 import { fluctuation, sigma } from './turbulence';
 import { controlStep, generatorTorque, integralFor, NREL_TUNING, type ControllerState, type Tuning } from './control';
@@ -75,6 +76,8 @@ export interface Sample {
   pitches: number[];
   /** Desplazamiento de la góndola hacia sotavento, m; su aceleración y el valor eficaz de esta, m/s². */
   sway: number; acceleration: number; vibration: number;
+  /** Primera pala: desplazamiento de la punta a favor del viento, m, y deformación unitaria máxima. Torre: tensión en la base, Pa. */
+  tipDeflection: number; bladeStrain: number; towerStress: number;
   /** Aceite de la multiplicadora y devanados del generador, °C. */
   oil: number; winding: number;
   /** Error de orientación que indica la veleta, °. Con la veleta averiada no es el real. */
@@ -339,9 +342,10 @@ export class Simulation {
 
   sample(): Sample {
     const w = this.wind(this.time), { pitch } = this.controller, speed = this.generatorSpeed;
-    const l = rotorLoads({ ...w, speed: Math.max(0, w.speed - this.swayRate) }, Math.max(0, this.omega), this.pitches, (this.heading - this.direction) * DEG, this.azimuth), available = windPower(w);
+    const l = rotorLoads({ ...w, speed: Math.max(0, w.speed - this.swayRate) }, Math.max(0, this.omega), this.pitches, (this.heading - this.direction) * DEG, this.azimuth, true), available = windPower(w);
     const g = this.electrical.sample, out = g.connected ? transformer(g.gridPower, g.reactive, TRANSFORMER) : { losses: 0, active: 0, reactive: 0 }, moving = w.speed > 0.5;
     const shaftTorque = STIFFNESS * this.twist + DAMPING * (this.omega - this.omegaGen);
+    const beam = bendBlade(loadAlong(l.blades[0].sections!), this.omega, this.pitches[0]);
     return {
       time: this.time, wind: w.speed, omega: this.omega, azimuth: this.azimuth, pitch,
       generatorSpeed: speed, torque: l.torque, shaftTorque, twist: this.twist,
@@ -350,7 +354,8 @@ export class Simulation {
       electricPower: g.gridPower, transformerLoss: out.losses, exportPower: out.active, exportReactive: out.reactive, generator: g,
       cp: moving ? (l.torque * this.omega) / available : null, tsr: moving ? (this.omega * NREL.tipRadius) / w.speed : null,
       heading: this.heading, direction: this.direction, yawing: this.yawing, brakeTorque: speed > 0.01 ? this.brake * BRAKE.torque : 0,
-      pitches: this.pitches, sway: this.sway, acceleration: this.acceleration, vibration: this.rms, oil: this.oil, winding: this.winding,
+      pitches: this.pitches, sway: this.sway, acceleration: this.acceleration, vibration: this.rms,
+      tipDeflection: beam.deflection.at(-1)!, bladeStrain: Math.max(...beam.strain.map(Math.abs)), towerStress: towerStress(TOWER_STIFFNESS * this.sway * NREL.towerHeight), oil: this.oil, winding: this.winding,
       measuredYaw: this.vane, production: this.production, alarms: this.monitor.active,
       status: this.status, trip: this.trip,
     };
