@@ -4,7 +4,8 @@ import { PARTS } from '../src/content/parts';
 type Lab = {
   scene: import('three').Scene; camera: import('three').Camera; motion: { azimuth: number; twist: number };
   store: { getState: () => Record<string, unknown> & { set: (p: object) => void } };
-  live: { frame: { sample: import('../src/engine/simulation').Sample; sections: import('../src/engine/aero').Section[][] } | null };
+  gl: import('three').WebGLRenderer; lab: { getState: () => { inputs: import('../src/engine/simulation').Inputs } };
+  live: { stamp: number; frame: { sample: import('../src/engine/simulation').Sample; sections: import('../src/engine/aero').Section[][] } | null };
 };
 declare global { interface Window { __lab: Lab } }
 
@@ -16,7 +17,14 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await page.waitForFunction(() => window.__lab?.scene.children.length > 3 && window.__lab.live.frame);
 });
-test.afterEach(({ page }) => expect(errors.get(page)).toEqual([]));
+test.afterEach(async ({ page }, info) => {
+  if (info.status !== info.expectedStatus) { // distingue una orden perdida de una escena que no se redibuja
+    const state = () => page.evaluate(() => ({ now: performance.now(), frames: window.__lab.gl.info.render.frame, stamp: window.__lab.live.stamp, inputs: window.__lab.lab.getState().inputs, time: window.__lab.live.frame?.sample.time }));
+    const a = await state(); await page.waitForTimeout(1000);
+    console.log(`Estado tras el fallo de «${info.title}»: ${JSON.stringify([a, await state()])}`);
+  }
+  expect(errors.get(page)).toEqual([]);
+});
 
 /** Caja envolvente, en metros, de lo que se está dibujando de un componente. */
 const drawn = (page: Page, part: string) => page.evaluate((id) => {
@@ -110,6 +118,7 @@ test('despiece, corte, ocultar, paso y orientación actúan sobre la geometría'
   await expect.poll(leadingEdge).toBeLessThan(flat - 1);
   const centre = async () => { const b = await drawn(page, 'buje'); return (b.lo[2] + b.hi[2]) / 2; };
   await page.locator('#orientacion').fill('60'); // horario desde arriba: el buje pasa de −X hacia −Z
+  await expect.poll(() => page.evaluate(() => window.__lab.lab.getState().inputs.yaw)).toBe(60);
   await expect.poll(centre).toBeLessThan(-3.5);
 });
 
