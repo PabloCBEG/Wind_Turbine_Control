@@ -3,7 +3,7 @@
 Simulador 3D de ingeniería de un aerogenerador, en el navegador. Turbina de referencia: NREL 5 MW terrestre,
 con multiplicadora 97:1 y generador de inducción doblemente alimentado (DFIG).
 
-**Web:** <https://pablocbeg.github.io/Wind_Turbine_Control/>. Se actualiza sola con cada cambio en `main` que pase las pruebas.
+**Web:** <https://laboratorio-aerogenerador.vercel.app>. Vercel la actualiza con cada cambio en `main`.
 El progreso de cada persona se guarda en su navegador; el laboratorio no lo envía a ningún servidor.
 
 **Estado: fase 8 de 8.** Modelo 3D completo movido por un simulador: viento, aerodinámica de pala, eje flexible,
