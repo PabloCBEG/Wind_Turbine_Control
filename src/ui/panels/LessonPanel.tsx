@@ -1,23 +1,25 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LESSONS } from '../../content/lessons';
 import { setClock, setInputs, useLab } from '../lab';
 
 export function LessonPanel() {
   const [n, setN] = useState(0), [i, setI] = useState(0), [answers, setAnswers] = useState<Record<string, number>>({});
   const lesson = LESSONS[n], key = `${n}.${i}`;
-  const sample = useLab((s) => s.frame?.sample), wind = useLab((s) => s.inputs.wind);
+  const sample = useLab((s) => s.frame?.sample), inputs = useLab((s) => s.inputs);
   const step = lesson.steps[i], given = answers[key], right = given === step.question.answer;
+  const top = useRef<HTMLLabelElement>(null);
+  useEffect(() => { top.current?.parentElement?.scrollTo(0, 0); }, [key]); // cada paso empieza por el principio
   return (
     <>
-      <label className="choose" htmlFor="leccion">Lección
+      <label ref={top} className="choose" htmlFor="leccion">Lección
         <select id="leccion" value={n} onChange={(e) => { setN(+e.target.value); setI(0); }}>{LESSONS.map((l, k) => <option key={l.title} value={k}>{k + 1}. {l.title}</option>)}</select>
       </label>
       <p className="soft">Paso {i + 1} de {lesson.steps.length}</p>
       <h2>{step.title}</h2>
       {step.text.map((t) => <p key={t}>{t}</p>)}
       {step.equation && <><div className="equation" dangerouslySetInnerHTML={{ __html: step.equation.math }} /><p className="help">{step.equation.symbols}</p></>}
-      <h3>Pruébalo con viento de</h3>
-      <div className="toggles">{step.conditions.map((c) => <button key={c.label} className="toggle" aria-pressed={wind === c.inputs.wind} onClick={() => { setInputs(c.inputs); setClock({ running: true }); }}>{c.label}</button>)}</div>
+      <h3>{step.prompt ?? 'Pruébalo con viento de'}</h3>
+      <div className="toggles">{step.conditions.map((c) => <button key={c.label} className="toggle" aria-pressed={Object.entries(c.inputs).every(([k, v]) => inputs[k as keyof typeof inputs] === v)} onClick={() => { setInputs(c.inputs); setClock({ running: true }); }}>{c.label}</button>)}</div>
       {sample && <dl className="values">{step.readings(sample).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
       <fieldset className="question">
         <legend>{step.question.text}</legend>

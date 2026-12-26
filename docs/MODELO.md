@@ -81,8 +81,10 @@ estas pérdidas, de modo que el rotor ve el mismo par que en la referencia.
 
 ## Generador
 
-DFIG de 6 polos a 50 Hz. Se resuelve en cada instante el circuito equivalente por fase, con el estátor unido a una red de
-tensión y frecuencia fijas y sin reactiva en el estátor.
+DFIG de 6 polos a 50 Hz, unido a una red ideal de tensión y frecuencia fijas. El circuito equivalente por fase da las consignas
+de corriente para el par y la reactiva pedidos, y el punto estacionario de la curva de potencia. En la simulación se integran
+además los flujos del estátor y del rotor en ejes unidos a la tensión de red, con Runge-Kutta 4 a 0,2 ms y la velocidad
+constante durante cada paso mecánico de 20 ms. Ambos coinciden a menos del 2 % en régimen permanente, comprobado en las pruebas.
 
 - **Supuesto:** NREL no publica tipo ni parámetros. Impedancias por unidad típicas (dispersión 0,15 + 0,15,
   magnetización 4), 950 V y relación de espiras 0,4.
@@ -90,8 +92,24 @@ tensión y frecuencia fijas y sin reactiva en el estátor.
   potencia nominal sea el 94,4 % de NREL. No es, por tanto, una predicción.
 - **Pérdidas:** ventilación, cobre, hierro (constante mientras está conectado) y convertidor (caída de los
   semiconductores más resistencia). El balance cierra por debajo de 1 mW.
-- **No se representa:** transitorios electromagnéticos, saturación, armónicos, temperatura ni huecos de tensión.
+- **No se representa:** saturación, armónicos, desequilibrios, temperatura ni huecos de tensión. La red no reacciona: ni su
+  tensión cambia con la reactiva ni su frecuencia con la potencia.
 - Muy cerca del arranque las pérdidas fijas pueden superar a la potencia generada: la entrega neta es negativa.
+
+## Convertidor, bus de continua y conexión
+
+Todos los valores de esta sección son **supuestos** típicos; NREL no los publica.
+
+- **Convertidores:** representados por su tensión media, sin conmutación. El del rotor controla la corriente con un PI
+  (600 rad/s), limitado por la tensión del bus. El de red mantiene el bus con otro PI (100 rad/s), con un retardo de 2 ms y
+  un máximo de 0,3 por unidad. Trabaja sin reactiva: toda la entrega el estátor.
+- **Bus:** 1.500 V y 30 mF, unos 34 kJ. Se integra su balance de energía.
+- **Límites:** corriente nominal en el estátor y 1,1 por unidad en el rotor. Si se superan se recorta la reactiva, no la activa.
+- **Conexión:** al llegar a 670 rpm el rotor se magnetiza en 1 s con el estátor abierto. El interruptor cierra cuando la
+  diferencia de tensión baja del 2 %. Se abre sin corriente por debajo de 650 rpm o tras una protección.
+- **Transformador:** 0,95/33 kV, reactancia del 6 %, resistencia del 0,6 % y pérdidas en vacío del 0,1 %. Los 5 MW de NREL se
+  miden antes de él, así que a la red llegan unos 4,97 MW. Con el generador desconectado no se cuentan sus pérdidas en vacío.
+- **Osciloscopio:** ondas reconstruidas a partir de las corrientes calculadas, con una muestra por milisegundo.
 
 El campo dibujado en el frente del generador es el reparto senoidal ideal de seis polos, girando a 1.000 rpm. Su
 velocidad y sentido salen del modelo; la longitud de las flechas es relativa.

@@ -3,11 +3,12 @@
 Simulador 3D de ingeniería de un aerogenerador, en el navegador. Turbina de referencia: NREL 5 MW terrestre,
 con multiplicadora 97:1 y generador de inducción doblemente alimentado (DFIG).
 
-**Estado: fase 3 de 8.** Modelo 3D completo movido por un simulador: viento, aerodinámica de pala, eje flexible,
-multiplicadora con pérdidas, generador DFIG y control básico de par y paso. Incluye curva de potencia, balance de energía,
-dos lecciones guiadas y cinco ensayos con exportación a CSV.
+**Estado: fase 4 de 8.** Modelo 3D completo movido por un simulador: viento, aerodinámica de pala, eje flexible,
+multiplicadora con pérdidas, generador DFIG con convertidor, bus de continua, sincronización y potencia reactiva, y control
+básico de par y paso. Incluye curva de potencia, balance de energía, osciloscopio, tres lecciones guiadas y seis ensayos con
+exportación a CSV.
 
-Pendiente: potencia reactiva, convertidor y red con detalle (fase 4), control de orientación y ajuste de controladores
+Pendiente: control de orientación y ajuste de controladores
 (fase 5), sala de control y fallos (fase 6), resto de lecciones (fase 7), y cargas estructurales, fatiga y temperatura (fase 8).
 
 ## Uso
@@ -29,7 +30,7 @@ npm run datos      # regenera src/model/nrel5mw.json desde data/
 | `src/model` | Ficha de la turbina: única fuente de parámetros, en SI |
 | `src/engine` | Cálculo puro, sin React ni Three.js: aerodinámica, control, simulación y ensayos. Corre en un Web Worker |
 | `src/scene` | Geometría y escena 3D |
-| `src/content` | Catálogo de componentes, lección y ensayos |
+| `src/content` | Catálogo de componentes, lecciones y ensayos |
 | `src/ui` | Interfaz, gráficas y enlace con el motor (`lab.ts`) |
 
 Las hipótesis y límites del modelo están en [docs/MODELO.md](docs/MODELO.md).

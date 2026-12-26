@@ -13,11 +13,14 @@ import { Slider } from '../Slider';
 const ROWS: [string, (s: Summary) => string][] = [
   ['Viento', (s) => `${nf(s.wind, 1)} m/s`],
   ['Potencia del viento', (s) => power(s.windPower)],
-  ['Potencia entregada', (s) => power(s.electricPower)],
+  ['Potencia generada', (s) => power(s.electricPower)],
   ['Cp', (s) => (s.cp === null ? '—' : nf(s.cp, 3))],
   ['Velocidad del rotor', (s) => `${nf(s.rpm, 2)} rpm`],
   ['Velocidad del generador', (s) => `${nf(s.generatorRpm)} rpm`],
-  ['Pérdidas de eje a red', (s) => power(s.losses)],
+  ['Pérdidas de eje a bornes', (s) => power(s.losses)],
+  ['Potencia reactiva', (s) => `${nf(s.reactive / 1e6, 2)} Mvar`],
+  ['Corriente del estátor', (s) => `${nf(s.statorCurrent)} A`],
+  ['Corriente del rotor', (s) => `${nf(s.rotorCurrent)} A`],
   ['Paso de pala', (s) => `${nf(s.pitch, 1)}°`],
   ['Empuje', (s) => `${nf(s.thrust / 1e3)} kN`],
   ['Velocidad máxima del rotor', (s) => `${nf(s.peakRpm, 2)} rpm`],
@@ -61,8 +64,8 @@ export function Experiments() {
             <thead><tr><th>Media de los últimos 10 s</th>{result.names.map((n) => <th key={n}>{n}</th>)}</tr></thead>
             <tbody>{ROWS.map(([label, f]) => <tr key={label}><td>{label}</td>{sums.map((s, i) => <td key={i}>{f(s)}</td>)}</tr>)}</tbody>
           </table>
-          {sums[0].electricPower > 1e3 && <p data-testid="conclusion">La potencia entregada en B es <b>{nf(sums[1].electricPower / sums[0].electricPower, 2)} veces</b> la de A. La del viento es {nf(sums[1].windPower / sums[0].windPower, 2)} veces.</p>}
-          {plot('Potencia entregada', 'MW', 2, (s) => s.electricPower / 1e6, 1)}
+          {sums[0].electricPower > 1e3 && <p data-testid="conclusion">La potencia generada en B es <b>{nf(sums[1].electricPower / sums[0].electricPower, 2)} veces</b> la de A. La del viento es {nf(sums[1].windPower / sums[0].windPower, 2)} veces.</p>}
+          {plot('Potencia generada', 'MW', 2, (s) => s.electricPower / 1e6, 1)}
           {plot('Velocidad del rotor', 'rpm', 2, (s) => s.omega / RPM, 14)}
           {plot('Paso de pala', '°', 1, (s) => (s.pitch * 180) / Math.PI, 10)}
           <p className="help">Eje horizontal: segundos desde el inicio. Los ensayos usan una copia aparte del simulador y no alteran la turbina de la escena.</p>

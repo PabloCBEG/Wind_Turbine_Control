@@ -12,7 +12,7 @@ export function Curve() {
   return (
     <>
       <p>Cada punto es el equilibrio que alcanza esta turbina con viento constante. El punto oscuro es su estado ahora mismo.</p>
-      <Plot {...common} height={190} title="Potencia entregada" unit="MW" digits={2} yRange={[0, 6]} point={inRange ? [s.wind, s.electricPower / 1e6] : null}
+      <Plot {...common} height={190} title="Potencia generada" unit="MW" digits={2} yRange={[0, 6]} point={inRange ? [s.wind, s.electricPower / 1e6] : null}
         series={[
           { name: 'Turbina', color: BLUE, values: curve.map((p) => p.electric / 1e6) },
           { name: 'Límite de Betz', color: '#52646d', dash: true, values: curve.map((p) => (p.available * BETZ) / 1e6) },

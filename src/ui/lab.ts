@@ -5,7 +5,7 @@ import { DEFAULTS, type Inputs, type Sample } from '../engine/simulation';
 import EngineWorker from '../engine/worker?worker&inline';
 import { LIMITS } from '../model/turbine';
 
-export type Panel = 'medidas' | 'pala' | 'energia' | 'curva' | 'leccion' | 'ensayos';
+export type Panel = 'medidas' | 'pala' | 'energia' | 'red' | 'curva' | 'leccion' | 'ensayos';
 interface Lab {
   inputs: Inputs; running: boolean; timeScale: number; panel: Panel | null;
   /** Último estado del motor, refrescado unas 10 veces por segundo para los números de pantalla. */
@@ -46,7 +46,7 @@ bench.onmessage = ({ data }: MessageEvent<Reply>) => { if ('id' in data) jobs.ge
 const clamp = (v: number, l: { min: number; max: number }) => Math.min(l.max, Math.max(l.min, Number.isFinite(v) ? v : 0));
 export function setInputs(patch: Partial<Inputs>) {
   const p = { ...patch };
-  for (const k of ['wind', 'shear', 'pitch', 'yaw'] as const) if (p[k] !== undefined) p[k] = clamp(p[k], LIMITS[k]);
+  for (const k of ['wind', 'shear', 'pitch', 'yaw', 'reactive'] as const) if (p[k] !== undefined) p[k] = clamp(p[k], LIMITS[k]);
   useLab.setState((s) => ({ inputs: { ...s.inputs, ...p } }));
   ask(engine, { type: 'inputs', patch: p });
   if (p.shear !== undefined) requestCurve();

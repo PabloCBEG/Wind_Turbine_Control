@@ -7,6 +7,7 @@ import { BLUE, Plot } from '../Plot';
 
 const STATUS: Record<Sample['status'], [string, string]> = {
   'sin-produccion': ['Sin producción', 'El rotor gira demasiado despacio para conectar el generador.'],
+  conectando: ['Conectando', 'El generador iguala su tensión a la de la red antes de cerrar el interruptor.'],
   parcial: ['Carga parcial', 'El par del generador se ajusta para aprovechar el máximo viento posible.'],
   nominal: ['Potencia nominal', 'Sobra viento: las palas giran sobre su eje para no pasar de 5 MW.'],
   parada: ['Parada de protección', ''],
@@ -26,7 +27,7 @@ export function Measures() {
   const flow: [string, number, string][] = [
     ['Viento que cruza el rotor', s.windPower, ''],
     ['Captada por el rotor', s.rotorPower, s.cp === null ? '' : `Cp ${nf(s.cp, 3)}`],
-    ['Entregada', s.electricPower, s.rotorPower > 0 ? 'descontadas las pérdidas; detalle en Energía' : ''],
+    ['Generada', s.electricPower, s.rotorPower > 0 ? 'en bornes, antes del transformador; detalle en Energía' : ''],
   ];
   const values: [string, string, string?][] = [
     ['Velocidad del rotor', `${nf(s.omega / RPM, 2)} rpm`, 'rotor-rpm'],
@@ -54,12 +55,12 @@ export function Measures() {
           </li>
         ))}
       </ul>
-      <p className="help">El límite de Betz impide captar más del {nf(BETZ * 100, 1)} % de forma sostenida. Si el rotor acelera o frena, la potencia entregada no coincide con la captada: la diferencia es energía de giro.</p>
+      <p className="help">El límite de Betz impide captar más del {nf(BETZ * 100, 1)} % de forma sostenida. Si el rotor acelera o frena, la potencia generada no coincide con la captada: la diferencia es energía de giro.</p>
       <dl className="values">{values.map(([k, v, id]) => <div key={k}><dt>{k}</dt><dd data-testid={id}>{v}</dd></div>)}</dl>
       <Plot {...chart} title="Viento" unit="m/s" series={line((p) => p.wind)} yRange={[0, Math.max(15, ...h.map((p) => p.wind * 1.1))]} />
       <Plot {...chart} title="Velocidad del rotor" unit="rpm" digits={2} series={line((p) => p.omega / RPM)} yRange={[0, 16]} />
       <Plot {...chart} title="Paso de pala" unit="°" series={line((p) => p.pitch / DEG)} yRange={[0, Math.max(25, ...h.map((p) => (p.pitch / DEG) * 1.1))]} />
-      <Plot {...chart} title="Potencia entregada" unit="MW" digits={2} series={line((p) => p.electricPower / 1e6)} yRange={[0, 6]} />
+      <Plot {...chart} title="Potencia generada" unit="MW" digits={2} series={line((p) => p.electricPower / 1e6)} yRange={[0, 6]} />
       <p className="help">Eje horizontal: segundos de simulación.</p>
     </>
   );

@@ -187,6 +187,9 @@ test('la lección aplica condiciones y corrige las respuestas', async ({ page })
   await page.getByRole('button', { name: 'Lección siguiente' }).click();
   await expect(page.locator('.lab h2')).toHaveText('Cambiar par por velocidad');
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Siguiente', exact: true }).click();
+  await page.getByRole('button', { name: 'Lección siguiente' }).click();
+  await expect(page.locator('.lab h2')).toHaveText('Tres ondas a la vez');
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Siguiente', exact: true }).click();
   await page.getByRole('button', { name: 'Ir a los ensayos' }).click();
   await expect(page.getByRole('button', { name: 'Ejecutar ensayo' })).toBeVisible();
 });
@@ -213,10 +216,26 @@ test('el panel de energía cuadra y el campo gira a la velocidad de sincronismo'
   await page.getByRole('button', { name: 'Generador', exact: true }).click();
   await expect(page.getByTestId('deslizamiento')).toContainText('más despacio');
   const s = await sample(page), g = s.generator, l = g.losses;
-  expect(Math.abs(g.mechanical - g.gridPower - l.windage - l.statorCopper - l.rotorCopper - l.iron - l.converter)).toBeLessThan(1);
+  expect(Math.abs(g.mechanical - g.gridPower - l.windage - l.statorCopper - l.rotorCopper - l.iron - l.converter)).toBeLessThan(500); // el bus de continua carga o descarga unos vatios
   expect(await page.evaluate(() => { let v = false; window.__lab.scene.traverse((o) => { if (o.userData.field) v = o.visible; }); return v; })).toBe(true);
   await page.locator('#tiempo').selectOption('5');
   await page.locator('#viento').fill('14');
   await expect(page.getByTestId('deslizamiento')).toContainText('más rápido', { timeout: 40000 });
   await expect(page.getByTestId('red')).toHaveText(/^(4,9|5,0)/, { timeout: 40000 });
+});
+
+test('el panel de red sigue la consigna de reactiva y muestra la conexión', async ({ page }) => {
+  await panel(page, 'Red');
+  await expect(page.getByTestId('red-estado')).toContainText('Conectado');
+  await page.locator('#reactiva').fill('1.5');
+  await expect(page.getByTestId('q')).toHaveText('1,50 Mvar');
+  await expect(page.locator('.plot canvas')).toHaveCount(4);
+  await page.locator('#tiempo').selectOption('5');
+  await page.locator('#viento').fill('13');
+  await page.locator('#reactiva').fill('2');
+  await expect(page.getByTestId('limite')).toBeVisible({ timeout: 40000 });
+  await page.locator('#viento').fill('1');
+  await expect(page.getByTestId('red-estado')).toContainText('Desconectado', { timeout: 60000 });
+  await page.locator('#viento').fill('8');
+  await expect(page.getByTestId('red-estado')).toContainText('Conectado', { timeout: 60000 });
 });

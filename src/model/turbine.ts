@@ -59,7 +59,20 @@ export const GENERATOR = {
   windage: 0.004,
   /** Caída equivalente de los semiconductores, V, y resistencia de una válvula de 1 A, Ω. */
   valveDrop: 3.88, valveResistance: 1.76,
+  /** Corrientes máximas en régimen permanente, por unidad de la base del estátor. */
+  maxStatorCurrent: 1, maxRotorCurrent: 1.1,
 } as const;
+
+/** Convertidor, bus de continua y transformador: supuestos de este proyecto, dimensionados para el DFIG anterior. */
+export const POWER_ELECTRONICS = {
+  dcVoltage: 1500, // V
+  dcCapacitance: 0.03, // F
+  maxGridCurrent: 0.3, // por unidad
+  rotorLoop: 600, dcLoop: 100, gridLag: 0.002, // rad/s, rad/s, s
+  magnetizingTime: 1, // s, rampa previa a cerrar el interruptor
+  syncTolerance: 0.02, // diferencia de tensión admitida al conectar, por unidad
+} as const;
+export const TRANSFORMER = { highVoltage: 33e3, reactance: 0.06, resistance: 0.006, noLoad: 0.001 } as const;
 export const synchronousRpm = (60 * GENERATOR.gridFrequency) / (GENERATOR.poles / 2);
 
 /**
@@ -88,4 +101,5 @@ export const LIMITS = {
   shear: { min: 0, max: 0.4 },
   pitch: { min: 0, max: 90 },
   yaw: { min: -60, max: 60 },
+  reactive: { min: -2, max: 2 }, // Mvar
 } as const;

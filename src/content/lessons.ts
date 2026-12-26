@@ -1,12 +1,14 @@
 /** Lecciones guiadas. Las condiciones se aplican al simulador; ninguna respuesta se muestra antes de probar. */
 import type { Inputs, Sample } from '../engine/simulation';
-import { DEG, GENERATOR, NREL, RPM, synchronousRpm } from '../model/turbine';
+import { DEG, GENERATOR, NREL, POWER_ELECTRONICS, RPM, synchronousRpm } from '../model/turbine';
 import { nf, power } from '../ui/format';
 
 export interface Step {
   title: string; text: string[];
   /** Ecuación en MathML, con la explicación de cada símbolo. */
   equation?: { math: string; symbols: string };
+  /** Título de los botones; por defecto cambian el viento. */
+  prompt?: string;
   conditions: { label: string; inputs: Partial<Inputs> }[];
   readings: (s: Sample) => [string, string][];
   question: { text: string; options: string[]; answer: number; why: string };
@@ -14,7 +16,7 @@ export interface Step {
 
 const m = (body: string) => `<math display="block">${body}</math>`;
 const half = '<mfrac><mn>1</mn><mn>2</mn></mfrac>', cp = '<msub><mi>C</mi><mi>p</mi></msub>', cube = '<msup><mi>v</mi><mn>3</mn></msup>';
-const auto = (speed: number) => ({ wind: speed, autoPitch: true, yaw: 0 });
+const auto = (speed: number) => ({ wind: speed, autoPitch: true, yaw: 0, reactive: 0 });
 
 export interface Lesson { title: string; steps: Step[] }
 
@@ -82,7 +84,7 @@ const wind: Lesson = {
         'Entonces el control gira cada pala sobre su propio eje. Baja el ángulo con el que recibe el aire, da menos sustentación y el rotor capta solo lo necesario.',
       ],
       conditions: [{ label: '11 m/s', inputs: auto(11) }, { label: '16 m/s', inputs: auto(16) }, { label: '22 m/s', inputs: auto(22) }],
-      readings: (s) => [['Paso de pala', `${nf(s.pitch / DEG, 1)}°`], ['Cp', s.cp === null ? '—' : nf(s.cp, 3)], ['Potencia entregada', power(s.electricPower)], ['Empuje', `${nf(s.thrust / 1e3)} kN`]],
+      readings: (s) => [['Paso de pala', `${nf(s.pitch / DEG, 1)}°`], ['Cp', s.cp === null ? '—' : nf(s.cp, 3)], ['Potencia generada', power(s.electricPower)], ['Empuje', `${nf(s.thrust / 1e3)} kN`]],
       question: {
         text: 'Con 22 m/s el Cp cae por debajo de 0,1. ¿Es un fallo?',
         options: ['Sí, la turbina rinde peor de lo que debería', 'No, el control lo baja a propósito para no pasar de 5 MW', 'Sí, las palas han entrado en pérdida'], answer: 1,
@@ -94,7 +96,7 @@ const wind: Lesson = {
 
 const losses = (s: Sample) => s.gearboxLoss + s.generator.mechanical - s.generator.gridPower;
 const generator: Lesson = {
-  title: 'Del rotor a la red',
+  title: 'Del rotor al generador',
   steps: [
     {
       title: 'Cambiar par por velocidad',
@@ -143,7 +145,7 @@ const generator: Lesson = {
         symbols: 'P: potencia (W), positiva si va hacia la red. s: deslizamiento. Se desprecian las pérdidas en el cobre.',
       },
       conditions: [{ label: '6 m/s', inputs: auto(6) }, { label: '13 m/s', inputs: auto(13) }],
-      readings: (s) => [['Deslizamiento', `${nf(s.generator.slip * 100, 1)} %`], ['Por el estátor', power(s.generator.statorPower)], ['Por el rotor', power(s.generator.rotorPower)], ['A la red', power(s.generator.gridPower)]],
+      readings: (s) => [['Deslizamiento', `${nf(s.generator.slip * 100, 1)} %`], ['Por el estátor', power(s.generator.statorPower)], ['Por el rotor', power(s.generator.rotorPower)], ['Generada', power(s.generator.gridPower)]],
       question: {
         text: '¿Qué ventaja tiene esto para el convertidor electrónico?',
         options: ['Puede ser pequeño, porque solo maneja una parte de la potencia', 'No hace falta convertidor', 'Trabaja siempre a potencia constante'], answer: 0,
@@ -157,11 +159,11 @@ const generator: Lesson = {
         'El panel Energía muestra dónde se pierde cada parte.',
       ],
       equation: {
-        math: m('<mi>η</mi><mo>=</mo><mfrac><msub><mi>P</mi><mtext>red</mtext></msub><mrow><msub><mi>P</mi><mtext>red</mtext></msub><mo>+</mo><msub><mi>P</mi><mtext>pérdidas</mtext></msub></mrow></mfrac>'),
-        symbols: 'η: rendimiento entre el eje del rotor y la red.',
+        math: m('<mi>η</mi><mo>=</mo><mfrac><msub><mi>P</mi><mtext>gen</mtext></msub><mrow><msub><mi>P</mi><mtext>gen</mtext></msub><mo>+</mo><msub><mi>P</mi><mtext>pérdidas</mtext></msub></mrow></mfrac>'),
+        symbols: 'η: rendimiento entre el eje del rotor y los bornes del generador.',
       },
       conditions: [{ label: '4 m/s', inputs: auto(4) }, { label: '12 m/s', inputs: auto(12) }],
-      readings: (s) => [['A la red', power(s.electricPower)], ['Pérdidas', power(s.generator.connected ? losses(s) : 0)], ['Rendimiento', s.electricPower > 0 ? `${nf((100 * s.electricPower) / (s.electricPower + losses(s)), 1)} %` : '—']],
+      readings: (s) => [['Generada', power(s.electricPower)], ['Pérdidas', power(s.generator.connected ? losses(s) : 0)], ['Rendimiento', s.electricPower > 0 ? `${nf((100 * s.electricPower) / (s.electricPower + losses(s)), 1)} %` : '—']],
       question: {
         text: '¿Con qué viento aprovecha mejor la turbina lo que capta el rotor?',
         options: ['Con 4 m/s, porque hay menos pérdidas', 'Igual en los dos casos', 'Con 12 m/s, porque las pérdidas fijas pesan menos'], answer: 2,
@@ -171,4 +173,79 @@ const generator: Lesson = {
   ],
 };
 
-export const LESSONS: Lesson[] = [wind, generator];
+const amps = (v: number) => `${nf(v)} A`, reactive = (q: number) => ({ ...auto(8), reactive: q });
+const grid: Lesson = {
+  title: 'Electricidad para la red',
+  steps: [
+    {
+      title: 'Tres ondas a la vez',
+      text: [
+        'La red usa tres tensiones iguales, llamadas fases, desplazadas un tercio de ciclo entre sí. Repartida así, la potencia total es constante aunque cada fase suba y baje.',
+        'Abre el osciloscopio del panel Red para verlas. Los valores eficaces de las tablas equivalen a los de una corriente continua que calentara lo mismo.',
+      ],
+      equation: {
+        math: m('<mi>S</mi><mo>=</mo><msqrt><mn>3</mn></msqrt><mi>V</mi><mi>I</mi>'),
+        symbols: 'S: potencia aparente (VA). V: tensión eficaz entre fases (V). I: corriente eficaz de cada fase (A).',
+      },
+      conditions: [{ label: '6 m/s', inputs: auto(6) }, { label: '12 m/s', inputs: auto(12) }],
+      readings: (s) => [['Tensión del estátor', `${nf(s.generator.statorVoltage)} V`], ['Corriente del estátor', amps(s.generator.statorCurrent)], ['Frecuencia del estátor', s.generator.connected ? '50 Hz' : '—'], ['Potencia por el estátor', power(s.generator.statorPower)]],
+      question: {
+        text: 'Al subir el viento de 6 a 12 m/s, ¿qué cambia en las ondas del estátor?',
+        options: ['La frecuencia', 'La altura de la onda de corriente', 'La altura de la onda de tensión'], answer: 1,
+        why: 'La red impone la tensión y la frecuencia. La potencia adicional sale en forma de más corriente.',
+      },
+    },
+    {
+      title: 'Potencia que va y viene',
+      text: [
+        'Si la corriente va adelantada o retrasada respecto a la tensión, parte de la energía va a la red y vuelve en cada ciclo. Es la potencia reactiva. No hace trabajo, pero la red la necesita para mantener su tensión.',
+        'El convertidor del rotor la regula sin tocar la potencia activa, que es la que hace trabajo.',
+      ],
+      equation: {
+        math: m('<msup><mi>S</mi><mn>2</mn></msup><mo>=</mo><msup><mi>P</mi><mn>2</mn></msup><mo>+</mo><msup><mi>Q</mi><mn>2</mn></msup><mspace width="1.2em"/><mtext>fp</mtext><mo>=</mo><mfrac><mrow><mo>|</mo><mi>P</mi><mo>|</mo></mrow><mi>S</mi></mfrac>'),
+        symbols: 'P: potencia activa (W). Q: potencia reactiva (var), positiva si se entrega. S: potencia aparente (VA). fp: factor de potencia.',
+      },
+      prompt: 'Con viento de 8 m/s, pide', conditions: [{ label: '−2 Mvar', inputs: reactive(-2) }, { label: '0 Mvar', inputs: reactive(0) }, { label: '+2 Mvar', inputs: reactive(2) }],
+      readings: (s) => [['Activa', power(s.generator.gridPower)], ['Reactiva', `${nf(s.generator.reactive / 1e6, 2)} Mvar`], ['Corriente del estátor', amps(s.generator.statorCurrent)], ['Corriente del rotor', amps(s.generator.rotorCurrent)]],
+      question: {
+        text: '¿Qué le cuesta a la turbina entregar 2 Mvar?',
+        options: ['Más corriente y algo más de pérdidas', 'Más de la mitad de la potencia activa', 'Nada, porque la reactiva no hace trabajo'], answer: 0,
+        why: 'La corriente reactiva calienta el cobre igual que la activa. Por eso la potencia activa baja un poco y el generador necesita margen de corriente.',
+      },
+    },
+    {
+      title: 'Un almacén entre dos convertidores',
+      text: [
+        'Entre el rotor, a pocos hercios, y la red, a 50 Hz, hay dos convertidores unidos por un bus de corriente continua. El del rotor fija las corrientes del generador.',
+        'El condensador del bus guarda muy poca energía. El segundo convertidor mantiene su tensión: si sube, manda más potencia a la red; si baja, la toma de ella.',
+      ],
+      equation: {
+        math: m(`<mi>E</mi><mo>=</mo>${half}<mi>C</mi><msup><mi>V</mi><mn>2</mn></msup>`),
+        symbols: `E: energía del bus (J). C: capacidad, ${nf(POWER_ELECTRONICS.dcCapacitance * 1e3)} mF. V: tensión del bus, ${nf(POWER_ELECTRONICS.dcVoltage)} V en equilibrio.`,
+      },
+      conditions: [{ label: '6 m/s', inputs: auto(6) }, { label: '13 m/s', inputs: auto(13) }],
+      readings: (s) => [['Deslizamiento', `${nf(s.generator.slip * 100, 1)} %`], ['Del rotor al bus', power(s.generator.rotorPower)], ['Del bus a la red', power(s.generator.gridSidePower)], ['Tensión del bus', `${nf(s.generator.dcVoltage)} V`]],
+      question: {
+        text: 'Al pasar de 6 a 13 m/s la potencia del rotor cambia de sentido. ¿Qué hace la tensión del bus?',
+        options: ['Se duplica', 'Cae a cero al cambiar el sentido', 'Apenas se mueve, porque el convertidor de red compensa'], answer: 2,
+        why: `El bus guarda unos ${nf((0.5 * POWER_ELECTRONICS.dcCapacitance * POWER_ELECTRONICS.dcVoltage ** 2) / 1e3)} kJ, menos de lo que pasa por él en una décima de segundo a plena carga. Sin ese control, la tensión se dispararía enseguida.`,
+      },
+    },
+    {
+      title: 'Conectarse sin golpe',
+      text: [
+        'Unir el generador a la red de repente provocaría una corriente enorme. Antes hay que igualar tensión, frecuencia y fase.',
+        'Con el interruptor abierto, el convertidor alimenta el rotor hasta que la tensión del estátor coincide con la de la red. Entonces se cierra y el par sube poco a poco.',
+      ],
+      prompt: 'Para el rotor con 2 m/s, espera y arranca con', conditions: [{ label: '2 m/s', inputs: auto(2) }, { label: '6 m/s', inputs: auto(6) }],
+      readings: (s) => [['Interruptor', s.generator.breaker === 'cerrado' ? 'cerrado' : 'abierto'], ['Generador', `${nf(s.generatorSpeed / RPM)} rpm`], ['Diferencia de tensión', s.generator.syncError === null ? '—' : `${nf(s.generator.syncError * 100)} %`], ['Corriente del estátor', amps(s.generator.statorCurrent)]],
+      question: {
+        text: '¿Cuánta corriente circula por el estátor justo al cerrar el interruptor?',
+        options: ['Casi ninguna', 'La nominal', 'Varias veces la nominal'], answer: 0,
+        why: 'Con la misma tensión a los dos lados no hay nada que empuje corriente. La potencia llega después, cuando el control aumenta el par.',
+      },
+    },
+  ],
+};
+
+export const LESSONS: Lesson[] = [wind, generator, grid];

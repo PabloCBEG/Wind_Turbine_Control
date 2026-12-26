@@ -8,7 +8,7 @@ export interface Experiment { id: string; name: string; question: string; parame
 export const EXPERIMENTS: Experiment[] = [
   {
     id: 'doble-viento', name: 'Duplicar el viento',
-    question: `¿Se multiplica por ocho la potencia entregada cuando el viento se duplica? A mantiene el viento; en B empieza a subir a los ${CHANGE_AT} s, 1 m/s cada segundo, hasta el doble.`,
+    question: `¿Se multiplica por ocho la potencia generada cuando el viento se duplica? A mantiene el viento; en B empieza a subir a los ${CHANGE_AT} s, 1 m/s cada segundo, hasta el doble.`,
     parameters: [{ id: 'wind', label: 'Viento inicial', min: 4, max: 12, step: 0.5, initial: 5, unit: 'm/s', digits: 1 }],
     scenarios: ({ wind }) => [
       { name: `A: ${nf(wind, 1)} m/s`, start: { wind }, change: {} },
@@ -47,6 +47,17 @@ export const EXPERIMENTS: Experiment[] = [
     ],
     scenarios: ({ wind, factor }) => [
       { name: 'A: original', start: { wind }, change: {} }, { name: `B: ${nf(factor, 1)} veces`, start: { wind, resistance: factor }, change: {} },
+    ],
+  },
+  {
+    id: 'reactiva', name: 'Entregar potencia reactiva',
+    question: '¿Qué cuesta entregar o absorber potencia reactiva? Compara la potencia generada, las corrientes y las pérdidas.',
+    parameters: [
+      { id: 'wind', label: 'Viento', min: 5, max: 16, step: 0.5, initial: 9, unit: 'm/s', digits: 1 },
+      { id: 'reactive', label: 'Reactiva en B', min: -2, max: 2, step: 0.1, initial: 2, unit: 'Mvar', digits: 1 },
+    ],
+    scenarios: ({ wind, reactive }) => [
+      { name: 'A: sin reactiva', start: { wind }, change: {} }, { name: `B: ${nf(reactive, 1)} Mvar`, start: { wind, reactive }, change: {} },
     ],
   },
   {
