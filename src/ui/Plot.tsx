@@ -35,11 +35,11 @@ export function Plot(p: Props) {
   useEffect(() => {
     const el = host.current!, axis = { stroke: INK, font: FONT, grid: { stroke: GRID, width: 1 }, ticks: { show: false } };
     const u = new uPlot({
-      width: el.clientWidth || 300, height: props.current.height ?? 96, legend: { show: false }, padding: [8, 8, 0, 0],
+      width: el.clientWidth || 300, height: props.current.height ?? 96, legend: { show: false }, padding: [8, 16, 0, 0],
       cursor: { y: false, drag: { x: false, y: false }, points: { size: 8 }, ...(p.sync && { sync: { key: p.sync } }) },
       scales: { x: { time: false, range: (_, a, b) => props.current.xRange ?? [a, b] }, y: { range: () => props.current.yRange } },
       axes: [
-        { ...axis, size: 22, gap: 2, values: (_, v) => v.map((t) => nf(t, 0)) },
+        { ...axis, size: 22, gap: 2, values: (_, v) => v.map((t) => nf(t, v.some((q) => q % 1) ? 2 : 0)) },
         { ...axis, size: 34, gap: 4, space: 26, values: (_, v) => v.map((t) => nf(t, v.some((q) => q % 1) ? 1 : 0)) },
       ],
       series: [{}, ...p.series.map((s) => ({ stroke: s.color, width: 2, points: { show: false }, ...(s.dash && { dash: [6, 4], width: 1.5 }) }))],

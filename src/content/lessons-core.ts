@@ -24,7 +24,7 @@ export interface Step {
 
 export const m = (body: string) => `<math display="block">${body}</math>`;
 export const half = '<mfrac><mn>1</mn><mn>2</mn></mfrac>', cp = '<msub><mi>C</mi><mi>p</mi></msub>', cube = '<msup><mi>v</mi><mn>3</mn></msup>';
-export const auto = (speed: number) => ({ wind: speed, autoPitch: true, yaw: 0, reactive: 0, direction: 0, autoYaw: true, order: 'marcha' as const, turbulence: 0, fault: null, shear: 0.2, rotorInertia: 1, ...NREL_TUNING });
+export const auto = (speed: number) => ({ wind: speed, autoPitch: true, yaw: 0, reactive: 0, direction: 0, autoYaw: true, order: 'marcha' as const, turbulence: 0, fault: null, shear: 0.2, rotorInertia: 1, shaving: 0, ...NREL_TUNING });
 
 export interface Lesson { id: string; title: string; steps: Step[] }
 

@@ -42,6 +42,10 @@ const structure = read('NRELOffshrBsline5MW_Blade.dat'), massFactor = Number(str
 const beam = structure.filter((l) => isData(l) && l.trim().split(/\s+/).length === 5).map(nums)
   .map(([x, twist, mass, flap, edge]) => ({ x: +x.toFixed(6), twist, mass: +(mass * massFactor).toFixed(3), flap, edge }));
 
+// Forma del primer modo de flexión (coeficientes de x² a x⁶) y su amortiguamiento estructural, en tanto por uno.
+const flapShape = [2, 3, 4, 5, 6].map((k) => Number(structure.find((l) => l.includes(`BldFl1Sh(${k})`)).trim().split(/\s+/)[0]));
+const flapDamping = Number(structure.find((l) => l.includes('BldFlDmp(1)')).trim().split(/\s+/)[0]) / 100;
+
 // Polares: ángulo de ataque (°), sustentación y resistencia.
 const polars = airfoilNames.map((name) => {
   const lines = read(`airfoils/${name}.dat`), k = lines.findIndex((l) => /NumAlf/.test(l));
@@ -57,7 +61,7 @@ const out = {
   shaftTilt: -param('ShftTilt'), towerToShaft: param('Twr2Shft'), towerHeight: param('TowerHt'),
   hubMass: param('HubMass'), hubInertia: param('HubIner'), nacelleMass: param('NacMass'),
   generatorInertia: param('GenIner'), drivetrainInertia: control('WE_Jtot'), generatorEfficiency: control('VS_GenEff') / 100, gearRatio: param('GBRatio'), ratedRotorSpeed: param('RotSpeed'),
-  torsionStiffness: param('DTTorSpr'), torsionDamping: param('DTTorDmp'), blade, beam, tower, airfoils, polars,
+  torsionStiffness: param('DTTorSpr'), torsionDamping: param('DTTorDmp'), blade, beam, flapShape, flapDamping, tower, airfoils, polars,
 };
 writeFileSync(new URL('../src/model/nrel5mw.json', import.meta.url), JSON.stringify(out) + '\n');
 console.log(`palas: ${blade.length} secciones; torre: ${tower.length}; perfiles: ${airfoils.length}`);

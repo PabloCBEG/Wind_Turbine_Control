@@ -11,7 +11,7 @@ import { clearProgress, record, recordExam, useProgress, type Saved } from '../p
 import { Slider } from '../Slider';
 import { useStore } from '../store';
 
-const PASS = 7;
+const PASS = 8;
 const exercisesOf = (l: Lesson) => EXERCISES.filter((e) => e.lesson === l.id);
 const lessonDone = (l: Lesson, p: Saved) => l.steps.every((_, i) => p.answers.includes(`${l.id}.${i}`)) && exercisesOf(l).every((e) => p.exercises.includes(e.id));
 const show = (p: Problem) => `${nf(p.exercise.answer(p.d), p.exercise.digits)} ${p.exercise.unit}`.trim();
@@ -184,7 +184,7 @@ function Evaluation() {
   if (!exam) return (
     <>
       <h2>Evaluación</h2>
-      <p>Diez problemas con datos al azar, uno de cada lección. Se corrigen todos juntos al final y no hay pistas. Apruebas con {PASS} aciertos.</p>
+      <p>Once problemas con datos al azar, uno de cada lección. Se corrigen todos juntos al final y no hay pistas. Apruebas con {PASS} aciertos.</p>
       {best > 0 && <p>Tu mejor resultado: <b>{best} de {LESSONS.length}</b>{best >= PASS ? ', aprobado' : ''}.</p>}
       <button className="toggle primary" onClick={() => set(newExam())}>Empezar la evaluación</button>
     </>

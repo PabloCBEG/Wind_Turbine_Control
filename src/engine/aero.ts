@@ -113,33 +113,44 @@ export function inflowAt(r: number, azimuth: number, omega: number, yaw: number,
 export interface BladeLoads {
   /** Par sobre el eje, N·m; empuje a lo largo del eje, N; momento flector en la raíz por el empuje, N·m. */
   torque: number; thrust: number; bending: number;
+  /** Fuerza que recibe el primer modo de flexión, N: ∫ n·φ dr. */
+  modal: number;
   sections?: Section[];
 }
 
-export function bladeLoads(wind: Wind, omega: number, pitch: number, yaw: number, azimuth: number, detail = false): BladeLoads {
-  let torque = 0, thrust = 0, bending = 0, r0: number = NREL.hubRadius, n0 = 0, t0 = 0;
+/** Primer modo de flexión de la pala: vale 0 en la raíz y 1 en la punta. */
+export function flapShape(r: number) {
+  const x = Math.min(1, Math.max(0, (r - NREL.hubRadius) / (NREL.tipRadius - NREL.hubRadius)));
+  return NREL.flapShape.reduce((s, c, i) => s + c * x ** (i + 2), 0);
+}
+const SHAPES = STATIONS.map((s) => flapShape(s.r));
+
+/** `flapRate`: velocidad de la punta a favor del viento por la vibración de la pala, m/s. La sección se aleja del aire a esa velocidad por φ. */
+export function bladeLoads(wind: Wind, omega: number, pitch: number, yaw: number, azimuth: number, detail = false, flapRate = 0): BladeLoads {
+  let torque = 0, thrust = 0, bending = 0, modal = 0, m0 = 0, r0: number = NREL.hubRadius, n0 = 0, t0 = 0;
   const sections: Section[] = [];
-  const add = (r: number, n: number, t: number) => { // trapecios; la carga es nula en la raíz y en la punta
+  const add = (r: number, n: number, t: number, shape: number) => { // trapecios; la carga es nula en la raíz y en la punta
     const d = r - r0;
     thrust += (d * (n + n0)) / 2;
     torque += (d * (t * r + t0 * r0)) / 2;
     bending += (d * (n * (r - NREL.hubRadius) + n0 * (r0 - NREL.hubRadius))) / 2;
-    r0 = r; n0 = n; t0 = t;
+    modal += (d * (n * shape + m0)) / 2;
+    r0 = r; n0 = n; t0 = t; m0 = n * shape;
   };
   for (let i = 0; i < STATIONS.length; i++) {
     const [axial, rotational] = inflowAt(STATIONS[i].r, azimuth, omega, yaw, wind);
-    const s = solveSection(i, axial, rotational, pitch, wind.density);
-    add(STATIONS[i].r, s.normal, s.tangential);
+    const s = solveSection(i, axial - flapRate * SHAPES[i], rotational, pitch, wind.density);
+    add(STATIONS[i].r, s.normal, s.tangential, SHAPES[i]);
     if (detail) sections.push(s);
   }
-  add(NREL.tipRadius, 0, 0);
-  return { torque: torque * cosCone, thrust: thrust * cosCone, bending, ...(detail && { sections }) };
+  add(NREL.tipRadius, 0, 0, 1);
+  return { torque: torque * cosCone, thrust: thrust * cosCone, bending, modal, ...(detail && { sections }) };
 }
 
 export interface RotorLoads { torque: number; thrust: number; blades: BladeLoads[] }
 
-export function rotorLoads(wind: Wind, omega: number, pitch: number | readonly number[], yaw: number, azimuth: number, detail = false): RotorLoads {
-  const blades = Array.from({ length: BLADES }, (_, i) => bladeLoads(wind, omega, typeof pitch === 'number' ? pitch : pitch[i], yaw, azimuth + (i * 2 * Math.PI) / BLADES, detail));
+export function rotorLoads(wind: Wind, omega: number, pitch: number | readonly number[], yaw: number, azimuth: number, detail = false, flapRates?: readonly number[]): RotorLoads {
+  const blades = Array.from({ length: BLADES }, (_, i) => bladeLoads(wind, omega, typeof pitch === 'number' ? pitch : pitch[i], yaw, azimuth + (i * 2 * Math.PI) / BLADES, detail, flapRates?.[i]));
   return { torque: blades.reduce((s, b) => s + b.torque, 0), thrust: blades.reduce((s, b) => s + b.thrust, 0), blades };
 }
 

@@ -3,15 +3,17 @@ import type * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { PART_BY_ID } from '../content/parts';
 import { useStore } from '../ui/store';
-import { capMaterial, material, type Finish, type Look } from './materials';
+import { bendingDepth, capMaterial, material, setBend, type Finish, type Look } from './materials';
 
 export type Vec3 = [number, number, number];
 interface PieceProps {
   part: string; geometry: THREE.BufferGeometry; finish: Finish; position?: Vec3; rotation?: Vec3;
+  /** Solo palas: desplazamiento de la punta en X y Z locales, m, leído en cada fotograma. */
+  bend?: () => readonly [number, number];
 }
 
 /** Objeto dibujado que pertenece a un componente del catálogo: gestiona selección, visibilidad, transparencia y corte. */
-export function Piece({ part, geometry, finish, position, rotation }: PieceProps) {
+export function Piece({ part, geometry, finish, position, rotation, bend }: PieceProps) {
   const info = PART_BY_ID[part];
   const mode = useStore((s) => s.mode);
   const hidden = useStore((s) => !!s.hidden[part]);
@@ -41,11 +43,12 @@ export function Piece({ part, geometry, finish, position, rotation }: PieceProps
     },
     onPointerOut: () => { if (useStore.getState().hovered === part) useStore.getState().set({ hovered: null }); },
   };
+  const before = bend && ((_r: unknown, _s: unknown, _c: unknown, _g: unknown, m: THREE.Material) => setBend(m, bend()));
   return (
     <group position={position} rotation={rotation}>
-      <mesh geometry={geometry} material={material(finish, info.system, mode, look, cut)} userData={{ part, seeThrough }}
+      <mesh {...(before && { onBeforeRender: before, customDepthMaterial: bendingDepth, onBeforeShadow: (...a: Parameters<THREE.Object3D['onBeforeShadow']>) => setBend(a[5], bend!()) })} geometry={geometry} material={material(finish, info.system, mode, look, cut, !!bend)} userData={{ part, seeThrough }}
         castShadow={!seeThrough} receiveShadow={!seeThrough} renderOrder={seeThrough ? 2 : 0} {...handlers} />
-      {cut && <mesh geometry={geometry} material={capMaterial(info.system)} userData={{ part, seeThrough: true }} raycast={() => null} />}
+      {cut && <mesh {...(before && { onBeforeRender: before })} geometry={geometry} material={capMaterial(info.system, !!bend)} userData={{ part, seeThrough: true }} raycast={() => null} />}
     </group>
   );
 }

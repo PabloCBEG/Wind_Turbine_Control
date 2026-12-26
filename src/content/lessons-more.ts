@@ -376,3 +376,69 @@ export const energy: Lesson = {
     },
   ],
 };
+
+const vibrations = (s: Sample): [string, string][] => [['Paso de cada pala', `${nf(s.omega / (2 * Math.PI), 2)} Hz`], ['Paso de las tres palas', `${nf((3 * s.omega) / (2 * Math.PI), 2)} Hz`], ['Vibración de la góndola', `${nf(s.vibration * 100, 1)} cm/s²`]];
+export const upkeep: Lesson = {
+  id: 'mantenimiento', title: 'Mantener y optimizar',
+  steps: [
+    {
+      title: 'Escuchar la máquina',
+      text: [
+        'Cada pieza vibra a su propio ritmo. El rotor marca uno por vuelta y las tres palas, otro tres veces más rápido. La torre y las palas tienen además su frecuencia propia, a la que oscilan si se las empuja.',
+        'Separar una vibración en ritmos se llama hacer su espectro. Si aparece uno nuevo o crece uno conocido, se sabe dónde mirar. Tienes el espectro en vivo en el panel Vida.',
+      ],
+      equation: { math: m('<msub><mi>f</mi><mrow><mn>3</mn><mi>P</mi></mrow></msub><mo>=</mo><mfrac><mrow><mn>3</mn><mi>n</mi></mrow><mn>60</mn></mfrac>'), symbols: 'f: frecuencia con la que pasan las tres palas (Hz). n: velocidad del rotor (rpm).' },
+      conditions: [{ label: '7 m/s', inputs: auto(7) }, { label: '14 m/s', inputs: auto(14) }],
+      readings: (s) => [['Rotor', `${nf(s.omega / RPM, 1)} rpm`], ...vibrations(s)],
+      question: {
+        text: 'Con el rotor a 12,1 rpm, el espectro muestra un pico en 0,6 Hz. ¿De dónde viene?',
+        options: ['De la oscilación propia de la torre', 'Del paso de las tres palas', 'De una sola pala que pesa más que las otras'], answer: 1,
+        why: '3 · 12,1 / 60 = 0,605 Hz. La torre oscila a unos 0,34 Hz, y una pala distinta de las otras se notaría una vez por vuelta, a 0,2 Hz.',
+      },
+    },
+    {
+      title: 'Cada ciclo cuenta',
+      text: [
+        'Una pieza puede romperse con cargas que aguantaría sin problema una sola vez. Cada ciclo abre un poco más las grietas pequeñas: es la fatiga.',
+        'El daño crece mucho más deprisa que la carga. En la fibra de vidrio de la pala crece aproximadamente con la potencia 10. Compara el viento constante con el turbulento y mira la fatiga en el panel Vida al cabo de un minuto.',
+      ],
+      equation: { math: m('<mfrac><msub><mi>N</mi><mn>2</mn></msub><msub><mi>N</mi><mn>1</mn></msub></mfrac><mo>=</mo><msup><mrow><mo>(</mo><mfrac><msub><mi>S</mi><mn>1</mn></msub><msub><mi>S</mi><mn>2</mn></msub></mfrac><mo>)</mo></mrow><mi>m</mi></msup>'), symbols: 'N: ciclos hasta la rotura. S: amplitud de la carga. m: exponente del material, cerca de 10 en la fibra de vidrio y de 4 en el acero soldado.' },
+      prompt: 'Con 12 m/s, viento', conditions: [{ label: 'Constante', inputs: auto(12) }, { label: 'Turbulento', inputs: { ...auto(12), turbulence: 0.16 } }],
+      readings: (s) => [['Viento', `${nf(s.wind, 1)} m/s`], ['Flexión en la raíz de la pala', `${nf(s.bending / 1e6, 1)} MN·m`], ['Punta de la pala', `${nf(s.tipDeflection, 1)} m`]],
+      question: {
+        text: 'Si los ciclos de carga de la pala aumentan un 10 %, ¿qué pasa con su vida?',
+        options: ['Baja un 10 %', 'Baja a menos de la mitad', 'No cambia mientras no se supere el límite de rotura'], answer: 1,
+        why: '(1/1,1)¹⁰ = 0,39: dura en torno al 40 % de lo que duraba. Por eso reducir un poco las cargas compensa tanto.',
+      },
+    },
+    {
+      title: 'Reparar antes de que rompa',
+      text: [
+        'Una avería por sorpresa cuesta más que un cambio planificado: hay que conseguir la pieza y la grúa mientras la turbina está parada. Se puede cambiar a una edad fija o vigilar la máquina y actuar cuando avise.',
+        'Avería la refrigeración, acelera el tiempo y observa cuánto margen hay entre el primer aviso, a 75 °C, y la parada, a 85 °C. Ese margen es lo que aprovecha el mantenimiento por estado.',
+      ],
+      equation: { math: m('<mi>D</mi><mo>=</mo><mfrac><mtext>TEF</mtext><mrow><mtext>TEF</mtext><mo>+</mo><mtext>TR</mtext></mrow></mfrac>'), symbols: 'D: disponibilidad, fracción del tiempo en la que la máquina puede funcionar. TEF: tiempo medio entre fallos. TR: tiempo medio de reparación, en la misma unidad.' },
+      prompt: 'Con 13 m/s, refrigeración de la multiplicadora', conditions: [{ label: 'Bien', inputs: auto(13) }, { label: 'Averiada', inputs: { ...auto(13), fault: 'multiplicadora' } }],
+      readings: (s) => [['Aceite de la multiplicadora', `${nf(s.oil, 1)} °C`], ['Estado', STATE[s.status]], ['Avisos', nf(s.alarms.length)]],
+      question: {
+        text: 'Una pieza falla al azar, sin desgastarse. ¿Sirve de algo cambiarla cada cinco años?',
+        options: ['Sí, una pieza nueva siempre falla menos', 'No: la nueva tiene la misma probabilidad de fallar', 'Sí, pero solo si es barata'], answer: 1,
+        why: 'Cambiar por edad solo ayuda si hay desgaste. Compruébalo en el panel Vida: con un factor de forma de 1, la edad fija siempre cuesta más que esperar.',
+      },
+    },
+    {
+      title: 'Elegir un equilibrio',
+      text: [
+        'Optimizar no es maximizar una sola cosa. Cerca de 11,4 m/s el empuje llega a su máximo. Si las palas se giran un poco antes, sufren menos, pero se pierde algo de energía.',
+        'Compara la turbina normal con un recorte del 15 %. En el panel Vida puedes calcular lo que cuesta cada recorte en un año.',
+      ],
+      prompt: 'Con 11,4 m/s, recorte del empuje', conditions: [{ label: 'Ninguno', inputs: auto(11.4) }, { label: '15 %', inputs: { ...auto(11.4), shaving: 0.15 } }],
+      readings: (s) => [['Empuje', `${nf(s.thrust / 1e3)} kN`], ['Punta de la pala', `${nf(s.tipDeflection, 1)} m`], ['Paso', degrees(s.pitch)], ['Potencia', power(s.electricPower)]],
+      question: {
+        text: '¿Por qué la energía de un año baja mucho menos que la potencia a 11,4 m/s?',
+        options: ['Porque el recorte solo actúa en vientos cercanos al nominal', 'Porque el generador compensa la pérdida', 'Porque con menos empuje el viento va más rápido'], answer: 0,
+        why: 'Con poco viento el empuje ya es bajo y con mucho las palas ya están giradas. La pérdida se limita a los vientos intermedios, que son una parte pequeña del año.',
+      },
+    },
+  ],
+};

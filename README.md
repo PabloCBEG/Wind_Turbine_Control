@@ -3,14 +3,17 @@
 Simulador 3D de ingeniería de un aerogenerador, en el navegador. Turbina de referencia: NREL 5 MW terrestre,
 con multiplicadora 97:1 y generador de inducción doblemente alimentado (DFIG).
 
-**Estado: fase 7 de 8.** Modelo 3D completo movido por un simulador: viento, aerodinámica de pala, eje flexible,
+**Estado: fase 8 de 8.** Modelo 3D completo movido por un simulador: viento, aerodinámica de pala, eje flexible,
 multiplicadora con pérdidas, generador DFIG con convertidor, bus de continua, sincronización y potencia reactiva, y control
 de par, paso y orientación con ganancias ajustables, arranque, parada normal y de emergencia. Incluye turbulencia, sala de control
-con avisos y registro, averías provocables, curva de potencia, balance de energía, osciloscopio, trece ensayos con
-exportación a CSV y energía anual de un emplazamiento. La parte de aprendizaje tiene diez lecciones, veinte ejercicios con
+con avisos y registro, averías provocables, curva de potencia, balance de energía, osciloscopio, catorce ensayos con
+exportación a CSV y energía anual de un emplazamiento. La parte de aprendizaje tiene once lecciones, veintidós ejercicios con
 datos al azar, seis retos que comprueba la propia simulación y una evaluación, con el progreso guardado.
 
-Pendiente (fase 8): vibración propia de las palas, fatiga, fiabilidad, mantenimiento y optimización, con su lección.
+El panel Vida reúne la vibración de palas y torre con su espectro, la fatiga, el recorte de empuje que cambia energía por carga
+y la comparación de estrategias de mantenimiento.
+
+Fuera del alcance: estelas entre turbinas, huecos de tensión, torsión de pala, modos de vibración superiores y oleaje.
 
 ## Uso
 

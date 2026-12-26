@@ -5,7 +5,7 @@
 import { create } from 'zustand';
 
 export type List = 'answers' | 'exercises' | 'challenges' | 'faults';
-export type Saved = Record<List, string[]> & { /** Mejor nota de la evaluación, de 0 a 10. */ exam: number };
+export type Saved = Record<List, string[]> & { /** Mejor nota de la evaluación, de 0 a 11. */ exam: number };
 export type Place = 'buscando' | 'cuenta' | 'navegador' | 'ninguno';
 const LISTS: List[] = ['answers', 'exercises', 'challenges', 'faults'];
 const EMPTY: Saved = { answers: [], exercises: [], challenges: [], faults: [], exam: 0 };
@@ -15,7 +15,7 @@ export function merge(a: Saved, raw: unknown): Saved {
   const b = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const out = { ...a };
   for (const k of LISTS) out[k] = [...new Set([...a[k], ...(Array.isArray(b[k]) ? (b[k] as unknown[]).filter((x): x is string => typeof x === 'string') : [])])];
-  if (typeof b.exam === 'number' && b.exam >= 0 && b.exam <= 10) out.exam = Math.max(a.exam, b.exam);
+  if (typeof b.exam === 'number' && b.exam >= 0 && b.exam <= 11) out.exam = Math.max(a.exam, b.exam);
   return out;
 }
 

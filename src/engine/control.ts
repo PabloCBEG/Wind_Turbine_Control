@@ -33,26 +33,29 @@ export type PitchMode = { auto: true } | { auto: false; target: number; rate?: n
 /** Deja el integrador en el valor que mantiene el paso actual: evita saltos al pasar a automático. */
 export const integralFor = (pitch: number, ki = 1) => (ki > 0 ? pitch / (pitchGain(pitch) * C.pitchKi * ki) : 0);
 
-/** Un ciclo de control. El accionamiento de paso se modela ideal, con velocidad máxima. */
-export function controlStep(s: ControllerState, speed: number, mode: PitchMode, connected: boolean, dt: number, t: Tuning = NREL_TUNING): ControllerState {
+/**
+ * Un ciclo de control. `minPitch`: paso mínimo en automático, mayor que cero si se recorta el empuje.
+ * El accionamiento de paso se modela ideal, con velocidad máxima.
+ */
+export function controlStep(s: ControllerState, speed: number, mode: PitchMode, connected: boolean, dt: number, t: Tuning = NREL_TUNING, minPitch = 0): ControllerState {
   const alpha = Math.exp(-dt * C.filterCorner);
   const filteredSpeed = (1 - alpha) * speed + alpha * s.filteredSpeed;
 
-  const wanted = connected ? generatorTorque(filteredSpeed, mode.auto && s.pitch >= DEG, t.torqueGain) : 0;
+  const wanted = connected ? generatorTorque(filteredSpeed, mode.auto && s.pitch >= minPitch + DEG, t.torqueGain) : 0;
   const torque = connected ? s.torque + clamp(wanted - s.torque, -C.maxTorqueRate * dt, C.maxTorqueRate * dt) : 0;
 
   const Kp = C.pitchKp * t.kp, Ki = C.pitchKi * t.ki;
   let integral = s.integral, order: number, rate = C.maxPitchRate as number;
   if (mode.auto) {
     const gain = pitchGain(s.pitch), error = filteredSpeed - C.ratedSpeed;
-    integral = Ki > 0 ? clamp(integral + error * dt, 0, C.maxPitch / (gain * Ki)) : 0; // sin acumulación en los topes
+    integral = Ki > 0 ? clamp(integral + error * dt, minPitch / (gain * Ki), C.maxPitch / (gain * Ki)) : 0; // sin acumulación en los topes
     order = gain * (Kp * error + Ki * integral + (t.kd * (filteredSpeed - s.filteredSpeed)) / dt);
   } else {
     order = mode.target;
     integral = integralFor(s.pitch, t.ki);
     rate = mode.rate ?? rate;
   }
-  order = clamp(order, 0, C.maxPitch);
+  order = clamp(order, mode.auto ? minPitch : 0, C.maxPitch);
   const pitch = s.pitch + clamp(order - s.pitch, -rate * dt, rate * dt);
   return { filteredSpeed, integral, torque, pitch };
 }

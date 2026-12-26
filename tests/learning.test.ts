@@ -9,7 +9,7 @@ import { merge } from '../src/ui/progress';
 const problem = (id: string, d: Record<string, number>) => ({ exercise: EXERCISES.find((e) => e.id === id)!, d });
 describe('contenido', () => {
   it('cada lección tiene identificador propio, dos ejercicios y preguntas con respuesta válida', () => {
-    expect(new Set(LESSONS.map((l) => l.id)).size).toBe(10);
+    expect(new Set(LESSONS.map((l) => l.id)).size).toBe(11);
     for (const l of LESSONS) {
       expect(EXERCISES.filter((e) => e.lesson === l.id).length, l.id).toBe(2);
       for (const s of l.steps) { expect(s.question.options[s.question.answer], s.title).toBeTruthy(); expect(new Set(s.question.options).size).toBe(s.question.options.length); expect(s.conditions.length).toBeGreaterThan(0); }
@@ -23,6 +23,7 @@ describe('contenido', () => {
       ['sustentacion', { w: 50, c: 2, l: 1 }, 3062.5], ['aceleracion', { a: 3.2, r: 2.2 }, 0.2185], ['energia-giro', { n: 12 }, 34.507], ['deslizamiento', { n: 11 }, -6.7], ['par', { p: 5.3, n: 12 }, 4.2176],
       ['corriente', { s: 4.2, v: 950 }, 2552.5], ['factor-potencia', { p: 3, q: 1.6 }, 0.8824], ['giro-gondola', { a: 24 }, 80], ['proporcional', { e: 2, g: 0.5 }, 1.0787], ['momento-torre', { t: 750 }, 65.7],
       ['hooke', { s: 84, e: 210 }, 0.04], ['turbulencia', { v: 12, i: 0.16 }, 2.336], ['temperatura', { q: 120, h: 3 }, 60], ['factor-capacidad', { e: 14.5 }, 33.08], ['energia-anual', { p: 5, c: 30 }, 13.149],
+      ['vida-fatiga', { s: 10, m: 10 }, 2.868], ['disponibilidad', { f: 1800, r: 75 }, 96],
     ];
     expect(right.length).toBe(EXERCISES.length);
     for (const [id, d, value] of right) { const a = problem(id, d).exercise.answer(d); expect(Math.abs(a / value - 1), id).toBeLessThan(2e-3); }
@@ -31,6 +32,7 @@ describe('contenido', () => {
     expect(readings('1.234,5')).toContain(1234.5); expect(readings('7,85')).toContain(7.85); expect(readings('7.85')).toContain(7.85); expect(readings('7.854')).toContain(7854); expect(readings('−6,7')).toContain(-6.7);
     for (const t of ['', 'abc', '3 MW', '1e5', '--2']) expect(readings(t), t).toEqual([]);
     const area = problem('area', { d: 100 }); for (const t of ['7854', '7.854', '7 854', '7.853,98', '7900']) expect(grade(area, t), t).toBe(true); for (const t of ['7,9', '31416', '8100', '']) expect(grade(area, t), t).toBe(false);
+    const d = problem('disponibilidad', { f: 1800, r: 75 }); expect(grade(d, '96')).toBe(true); expect(grade(d, '95,8')).toBe(false); // el margen del 2 % aceptaría casi todo
     const s = problem('deslizamiento', { n: 11 }); expect(grade(s, '-6,7')).toBe(true); expect(grade(s, '6,7')).toBe(false);
   });
   it('«otros datos» cambia los datos', () => { for (const e of EXERCISES) { const a = draw(e); expect(draw(e, a.d).d).not.toEqual(a.d); } });

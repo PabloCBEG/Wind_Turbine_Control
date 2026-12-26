@@ -11,7 +11,7 @@ import { compensated, DAMPING, gearboxLoss, resisting, STIFFNESS } from './drive
 import { Electrical, transformer, type ElectricalState, type Scope } from './electrical';
 import { generator } from './generator';
 import { Monitor, type Alarm } from './monitor';
-import { bendBlade, loadAlong, towerStress } from './structure';
+import { bendBlade, FLAP, loadAlong, towerStress } from './structure';
 import { TOWER_DAMPING, TOWER_MASS, TOWER_STIFFNESS } from './tower';
 import { fluctuation, sigma } from './turbulence';
 import { controlStep, generatorTorque, integralFor, NREL_TUNING, type ControllerState, type Tuning } from './control';
@@ -44,8 +44,10 @@ export interface Inputs extends Tuning {
   reactive: number;
   /** Cambios de diseño, solo para ensayos: relación de la multiplicadora y factores de inercia del rotor y de resistencia. */
   gearRatio: number; rotorInertia: number; resistance: number;
+  /** Recorte del empuje máximo, de 0 a 0,25: cerca del viento nominal las palas se giran un poco antes de lo necesario. */
+  shaving: number;
 }
-export const DEFAULTS: Inputs = { wind: 8, shear: 0.2, density: 1.225, direction: 0, autoYaw: true, yaw: 0, order: 'marcha', turbulence: 0, fault: null, ...NREL_TUNING, autoPitch: true, pitch: 0, reactive: 0, gearRatio: NREL.gearRatio, rotorInertia: 1, resistance: 1 };
+export const DEFAULTS: Inputs = { wind: 8, shear: 0.2, density: 1.225, direction: 0, autoYaw: true, yaw: 0, order: 'marcha', turbulence: 0, fault: null, ...NREL_TUNING, autoPitch: true, pitch: 0, reactive: 0, gearRatio: NREL.gearRatio, rotorInertia: 1, resistance: 1, shaving: 0 };
 
 export type Trip = 'sobrevelocidad' | 'viento' | 'orientacion' | 'emergencia' | 'red' | 'aceite' | 'devanado' | 'vibracion' | 'paso';
 export type Status = 'sin-produccion' | 'arrancando' | 'parando' | 'parado' | 'conectando' | 'parcial' | 'nominal' | 'parada';
@@ -77,7 +79,10 @@ export interface Sample {
   /** Desplazamiento de la góndola hacia sotavento, m; su aceleración y el valor eficaz de esta, m/s². */
   sway: number; acceleration: number; vibration: number;
   /** Primera pala: desplazamiento de la punta a favor del viento, m, y deformación unitaria máxima. Torre: tensión en la base, Pa. */
-  tipDeflection: number; bladeStrain: number; towerStress: number;
+  tipDeflection: number; flapAcceleration: number;
+  /** Flexión de cada pala en su primer modo, m en la punta. Es la que se dibuja. */
+  flap: number[];
+  bladeStrain: number; towerStress: number;
   /** Aceite de la multiplicadora y devanados del generador, °C. */
   oil: number; winding: number;
   /** Error de orientación que indica la veleta, °. Con la veleta averiada no es el real. */
@@ -102,10 +107,37 @@ const toWind = (i: Inputs, speed = i.wind): Wind => ({ speed: Math.max(0, speed)
 const cosTilt = Math.cos(NREL.shaftTilt * DEG);
 const coefficientsThrust = (i: Inputs, s: { omega: number; pitch: number }) => (i.wind > 0.5 ? coefficients(toWind(i), s.omega, s.pitch, misalignment(i)).thrust : 0);
 
+/**
+ * Paso mínimo para que el empuje medio no pase de (1 − recorte) veces su máximo, según el viento. Se calcula una vez por recorte
+ * a la velocidad que tendría el rotor sin él.
+ */
+const floors = new Map<string, number[]>();
+const FLOOR = { from: 6, step: 0.5, count: 25 };
+function minPitch(i: Inputs, wind: number): number {
+  if (i.shaving <= 0) return 0;
+  const key = `${i.shaving}/${i.shear}/${i.density}`;
+  let c = floors.get(key);
+  if (!c) {
+    const base: Inputs = { ...DEFAULTS, shear: i.shear, density: i.density }, at = (k: number) => toWind(base, FLOOR.from + k * FLOOR.step);
+    const points = Array.from({ length: FLOOR.count }, (_, k) => { const s = steadyState({ ...base, wind: at(k).speed }); return { ...s, thrust: coefficients(at(k), s.omega, s.pitch).thrust }; });
+    const limit = (1 - i.shaving) * Math.max(...points.map((p) => p.thrust));
+    c = points.map((p, k) => {
+      if (p.thrust <= limit) return 0; // aquí ya basta con el control normal
+      let lo = p.pitch, hi = p.pitch + 15 * DEG;
+      for (let n = 0; n < 16; n++) { const m = (lo + hi) / 2; if (coefficients(at(k), p.omega, m).thrust > limit) lo = m; else hi = m; }
+      return hi;
+    });
+    if (floors.size > 40) floors.clear();
+    floors.set(key, c);
+  }
+  const k = Math.min(FLOOR.count - 1.001, Math.max(0, (wind - FLOOR.from) / FLOOR.step)), n = Math.floor(k);
+  return c[n] + (k - n) * (c[n + 1] - c[n]);
+}
+
 /** Punto estacionario del control automático para unas condiciones, resuelto directamente (sin integrar en el tiempo). */
 export function steadyState(inputs: Inputs): { omega: number; pitch: number } {
   const wind = toWind(inputs), yaw = misalignment(inputs), N = inputs.gearRatio, rated = CONTROL.ratedSpeed / N;
-  const manual = inputs.autoPitch ? 0 : inputs.pitch * DEG;
+  const manual = inputs.autoPitch ? minPitch(inputs, inputs.wind) : inputs.pitch * DEG;
   if (inputs.order !== 'marcha') return { omega: 0, pitch: CONTROL.maxPitch };
   if (wind.speed < 0.5) return { omega: 0, pitch: manual };
   const excess = (omega: number, pitch: number) => coefficients(wind, omega, pitch, yaw).torque - resisting(generatorTorque(omega * N, false, inputs.torqueGain), N);
@@ -120,7 +152,7 @@ export function steadyState(inputs: Inputs): { omega: number; pitch: number } {
     return { omega: lo <= 0.02 ? 0 : root((w) => excess(w, manual), lo, hi), pitch: manual };
   }
   // Tras el punto nominal el par baja de forma monótona con el paso en el intervalo útil.
-  let lo = 0, hi = 0;
+  let lo = manual, hi = manual;
   while (hi < 60 * DEG && excess(rated, hi) > 0) { lo = hi; hi += 1 * DEG; }
   return { omega: rated, pitch: root((p) => excess(rated, p), lo, hi) };
 }
@@ -136,14 +168,15 @@ export function powerPoint(inputs: Inputs) {
 /** Potencia esperada para un viento, de la curva de esta turbina sana y bien orientada. Se guarda para no repetir el cálculo. */
 const curves = new Map<string, number[]>();
 function expectedPower(i: Inputs, wind: number): number {
-  const key = `${i.shear}/${i.density}`;
+  const key = `${i.shear}/${i.density}/${i.shaving}`;
   let c = curves.get(key);
-  if (!c) { c = Array.from({ length: 27 }, (_, v) => (v < 3 ? 0 : powerPoint({ ...DEFAULTS, shear: i.shear, density: i.density, wind: v }).electric)); if (curves.size > 20) curves.clear(); curves.set(key, c); }
+  if (!c) { c = Array.from({ length: 27 }, (_, v) => (v < 3 ? 0 : powerPoint({ ...DEFAULTS, shear: i.shear, density: i.density, shaving: i.shaving, wind: v }).electric)); if (curves.size > 20) curves.clear(); curves.set(key, c); }
   const k = Math.min(25.999, Math.max(0, wind)), n = Math.floor(k);
   return c[n] + (k - n) * (c[n + 1] - c[n]);
 }
 
-type State = [rotor: number, generator: number, twist: number, azimuth: number, sway: number, swayRate: number];
+/** Rotor, generador, torsión, azimut, góndola y su velocidad, flexión de cada pala y su velocidad. */
+type State = number[];
 
 export class Simulation {
   inputs: Inputs;
@@ -155,6 +188,8 @@ export class Simulation {
   brake = 0;
   /** Flexión de la torre: desplazamiento de la góndola, m, y velocidad. Temperaturas, °C. */
   sway = 0; swayRate = 0; oil: number = THERMAL.ambient; winding: number = THERMAL.ambient;
+  /** Flexión de cada pala en su primer modo: desplazamiento de la punta, m, velocidad y aceleración. */
+  flap = [0, 0, 0]; flapRate = [0, 0, 0]; private flapAcceleration = [0, 0, 0];
   monitor = new Monitor();
   controller: ControllerState = { filteredSpeed: 0, integral: 0, torque: 0, pitch: 0 };
   /** Energía acumulada desde el inicio, J. `stored` es la variación de energía de giro y de torsión del eje. */
@@ -179,6 +214,7 @@ export class Simulation {
     const torque = compensated(law, this.inputs.gearRatio);
     if (torque > 0) { this.wantsGrid = true; this.electrical.settle(torque, speed, this.inputs.reactive * 1e6); }
     this.sway = (coefficientsThrust(this.inputs, s) * cosTilt) / TOWER_STIFFNESS;
+    this.flap = rotorLoads(toWind(this.inputs), s.omega, s.pitch, misalignment(this.inputs), 0).blades.map((b) => (b.modal + FLAP.cone * s.omega ** 2) / (FLAP.stiffness + FLAP.centrifugal * s.omega ** 2));
     this.nominal = this.electrical.sample.gridPower > 0.98 * CONTROL.ratedPower;
     const { oil, winding } = this.heat();
     this.oil = THERMAL.ambient + oil / THERMAL.oil.conductance; this.winding = THERMAL.ambient + winding / THERMAL.winding.conductance;
@@ -302,7 +338,7 @@ export class Simulation {
     const mode = this.trip ? { auto: false as const, target: CONTROL.maxPitch }
       : stopping ? { auto: false as const, target: CONTROL.maxPitch, rate: STOP_PITCH_RATE }
       : this.inputs.autoPitch ? { auto: true as const } : { auto: false as const, target: this.inputs.pitch * DEG };
-    this.controller = controlStep(this.controller, this.generatorSpeed, mode, !this.trip && this.electrical.breaker === 'cerrado', dt, this.inputs);
+    this.controller = controlStep(this.controller, this.generatorSpeed, mode, !this.trip && this.electrical.breaker === 'cerrado', dt, this.inputs, minPitch(this.inputs, this.windAverage));
     // Conecta al alcanzar la velocidad mínima y desconecta algo por debajo, para no entrar y salir sin parar.
     this.wantsGrid = !this.trip && fault !== 'red' && !(stopping && !this.wantsGrid) && this.controller.filteredSpeed > CONTROL.cutInSpeed * (this.wantsGrid ? 0.97 : 1);
 
@@ -311,23 +347,25 @@ export class Simulation {
     const Qg = this.electrical.step(dt, this.generatorSpeed, demand) * this.inputs.gearRatio;
     const Jr = this.rotorInertia, Jg = this.generatorInertia, e = this.energy, held = this.brake * BRAKE.torque * this.inputs.gearRatio;
     // Derivadas del estado y potencias instantáneas de cada término del balance de energía.
-    const rates = ([wr, wg, twist, azimuth, sway, swayRate]: State, time: number) => {
+    const rates = ([wr, wg, twist, azimuth, sway, swayRate, ...y]: State, time: number) => {
       // La góndola se mueve: el rotor ve el viento menos su propia velocidad, y eso amortigua la torre.
-      const w = this.wind(time), l = rotorLoads({ ...w, speed: Math.max(0, w.speed - swayRate) }, Math.max(0, wr), pitches, yaw, azimuth), aero = l.torque;
+      const w = this.wind(time), l = rotorLoads({ ...w, speed: Math.max(0, w.speed - swayRate) }, Math.max(0, wr), pitches, yaw, azimuth, false, y.slice(3)), aero = l.torque;
       const push = (l.thrust * cosTilt - TOWER_DAMPING * swayRate - TOWER_STIFFNESS * sway) / TOWER_MASS;
+      const bend = l.blades.map((b, i) => (b.modal + FLAP.cone * wr * wr - FLAP.damping * y[3 + i] - (FLAP.stiffness + FLAP.centrifugal * wr * wr) * y[i]) / FLAP.mass);
       const shaft = STIFFNESS * twist + DAMPING * (wr - wg), loss = gearboxLoss(shaft, wg);
       // El freno, como todo rozamiento, solo se opone: con el eje parado iguala al par que llega, hasta su máximo.
       const brake = wg > 1e-4 ? held : Math.min(held, Math.max(0, shaft - loss - Qg));
       let accel = (shaft - loss - brake - Qg) / Jg;
       if (wg <= 0 && accel < 0) accel = 0; // parada, la transmisión no gira hacia atrás
-      return { d: [(aero - shaft) / Jr, accel, wr - wg, wr, swayRate, push] as State, p: [aero * wr, Qg * wg, loss * wg, DAMPING * (wr - wg) ** 2, brake * wg] };
+      return { d: [(aero - shaft) / Jr, accel, wr - wg, wr, swayRate, push, y[3], y[4], y[5], ...bend] as State, p: [aero * wr, Qg * wg, loss * wg, DAMPING * (wr - wg) ** 2, brake * wg] };
     };
-    const x: State = [this.omega, this.omegaGen, this.twist, this.azimuth, this.sway, this.swayRate];
+    const x: State = [this.omega, this.omegaGen, this.twist, this.azimuth, this.sway, this.swayRate, ...this.flap, ...this.flapRate];
     const at = (k: State, h: number) => x.map((v, i) => v + h * k[i]) as State;
     const k1 = rates(x, t), k2 = rates(at(k1.d, dt / 2), t + dt / 2), k3 = rates(at(k2.d, dt / 2), t + dt / 2), k4 = rates(at(k3.d, dt), t + dt);
     const sum = (a: number, b: number, c: number, d: number) => (dt / 6) * (a + 2 * b + 2 * c + d);
     const y = x.map((v, i) => v + sum(k1.d[i], k2.d[i], k3.d[i], k4.d[i])) as State;
     [this.omega, this.omegaGen, this.twist, this.azimuth, this.sway, this.swayRate] = y;
+    this.flapAcceleration = [9, 10, 11].map((i) => (y[i] - x[i]) / dt); this.flap = y.slice(6, 9); this.flapRate = y.slice(9);
     this.acceleration = (y[5] - x[5]) / dt;
     this.omegaGen = Math.max(0, this.omegaGen);
     const [aero, gen, gear, damp, brake] = k1.p.map((_, i) => sum(k1.p[i], k2.p[i], k3.p[i], k4.p[i]));
@@ -342,19 +380,20 @@ export class Simulation {
 
   sample(): Sample {
     const w = this.wind(this.time), { pitch } = this.controller, speed = this.generatorSpeed;
-    const l = rotorLoads({ ...w, speed: Math.max(0, w.speed - this.swayRate) }, Math.max(0, this.omega), this.pitches, (this.heading - this.direction) * DEG, this.azimuth, true), available = windPower(w);
+    const l = rotorLoads({ ...w, speed: Math.max(0, w.speed - this.swayRate) }, Math.max(0, this.omega), this.pitches, (this.heading - this.direction) * DEG, this.azimuth, true, this.flapRate), available = windPower(w);
     const g = this.electrical.sample, out = g.connected ? transformer(g.gridPower, g.reactive, TRANSFORMER) : { losses: 0, active: 0, reactive: 0 }, moving = w.speed > 0.5;
     const shaftTorque = STIFFNESS * this.twist + DAMPING * (this.omega - this.omegaGen);
-    const beam = bendBlade(loadAlong(l.blades[0].sections!), this.omega, this.pitches[0]);
+    const beam = bendBlade(loadAlong(l.blades[0].sections!, this.flapAcceleration[0]), this.omega, this.pitches[0]);
     return {
       time: this.time, wind: w.speed, omega: this.omega, azimuth: this.azimuth, pitch,
       generatorSpeed: speed, torque: l.torque, shaftTorque, twist: this.twist,
-      thrust: l.thrust, generatorTorque: g.connected && speed > 0 ? g.mechanical / speed : 0, bending: l.blades[0].bending,
+      thrust: l.thrust, generatorTorque: g.connected && speed > 0 ? g.mechanical / speed : 0, bending: beam.moment[0],
       windPower: available, rotorPower: l.torque * this.omega, gearboxLoss: gearboxLoss(shaftTorque, this.omegaGen) * this.omegaGen,
       electricPower: g.gridPower, transformerLoss: out.losses, exportPower: out.active, exportReactive: out.reactive, generator: g,
       cp: moving ? (l.torque * this.omega) / available : null, tsr: moving ? (this.omega * NREL.tipRadius) / w.speed : null,
       heading: this.heading, direction: this.direction, yawing: this.yawing, brakeTorque: speed > 0.01 ? this.brake * BRAKE.torque : 0,
       pitches: this.pitches, sway: this.sway, acceleration: this.acceleration, vibration: this.rms,
+      flap: this.flap, flapAcceleration: this.flapAcceleration[0],
       tipDeflection: beam.deflection.at(-1)!, bladeStrain: Math.max(...beam.strain.map(Math.abs)), towerStress: towerStress(TOWER_STIFFNESS * this.sway * NREL.towerHeight), oil: this.oil, winding: this.winding,
       measuredYaw: this.vane, production: this.production, alarms: this.monitor.active,
       status: this.status, trip: this.trip,
@@ -367,6 +406,6 @@ export class Simulation {
   /** Cálculo sección a sección de las tres palas, para dibujar las fuerzas y el perfil. */
   sections(): Section[][] {
     const w = this.wind(this.time);
-    return [0, 1, 2].map((i) => bladeLoads(w, this.omega, this.pitches[i], (this.heading - this.direction) * DEG, this.azimuth + (i * 2 * Math.PI) / 3, true).sections!);
+    return [0, 1, 2].map((i) => bladeLoads(w, this.omega, this.pitches[i], (this.heading - this.direction) * DEG, this.azimuth + (i * 2 * Math.PI) / 3, true, this.flapRate[i]).sections!);
   }
 }

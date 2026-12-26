@@ -46,7 +46,7 @@ export const CHALLENGES: Challenge[] = [
     id: 'cargas', kind: 'vivo', title: 'Cuidar las palas', start: auto(11.5), hold: 20,
     text: ['Con 11,5 m/s las palas se doblan más que con ningún otro viento. Consigue que la punta nunca se desplace más de 5 m durante 20 segundos y sigue generando al menos 4 MW.'],
     hint: 'Unos pocos grados de paso fijo bajan el empuje mucho más que la potencia. La punta se dobla más cuando la pala pasa por arriba.',
-    done: 'Se llama recorte de empuje. Se renuncia a un poco de energía cerca del viento nominal y, a cambio, palas y torre soportan bastante menos carga.',
+    done: 'Se llama recorte de empuje, y en el panel Vida puedes hacer que el control lo aplique solo. Se renuncia a un poco de energía cerca del viento nominal y, a cambio, palas y torre soportan bastante menos carga.',
     goals: (s, i) => [
       { label: 'Viento de 11,5 m/s', value: `${nf(i.wind, 1)} m/s`, ok: same(i.wind, 11.5) },
       { label: 'Punta a menos de 5 m', value: `${nf(s.tipDeflection, 1)} m`, ok: s.tipDeflection <= 5 },
@@ -57,7 +57,7 @@ export const CHALLENGES: Challenge[] = [
     id: 'ajuste', kind: 'ensayo', title: 'Mejorar el control', start: auto(14),
     text: ['Ajusta el control de paso para que, cuando el viento suba de 14 a 18 m/s, la velocidad del rotor se pase como mucho un 6 % y se estabilice en menos de 9 segundos.'],
     hint: 'Más parte proporcional reduce el sobrepaso. La integral decide cuánto tarda en volver, pero en exceso lo hace oscilar.',
-    done: 'Conviene ser prudente: el simulador no incluye la vibración de las palas ni el desgaste de los accionamientos, y en una turbina real esas dos cosas limitan las ganancias.',
+    done: 'Conviene ser prudente: el simulador no incluye el desgaste de los accionamientos ni los modos de vibración más rápidos, y en una turbina real esas dos cosas limitan las ganancias.',
     scenario: ({ kp, ki, kd }) => ({ name: 'Tu ajuste', start: { ...auto(14), kp, ki, kd }, change: { wind: 18 } }),
     goals: (s) => [
       { label: 'Sobrepaso del 6 % o menos', value: `${nf(s.overshoot, 1)} %`, ok: s.overshoot <= 6 && !s.tripped },

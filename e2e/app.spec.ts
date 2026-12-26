@@ -1,4 +1,5 @@
 import { EXERCISES } from '../src/content/exercises';
+import { flapShape, stationRadius } from '../src/engine/aero';
 import { LESSONS } from '../src/content/lessons';
 import { expect, test, type Page } from '@playwright/test';
 import { PARTS } from '../src/content/parts';
@@ -164,17 +165,17 @@ test('cambiar el viento llega hasta la potencia, la curva y las fuerzas dibujada
   await expect(page.getByTestId('estado')).toContainText('Potencia nominal', { timeout: 40000 });
   await expect.poll(async () => (await sample(page)).pitch * (180 / Math.PI), { timeout: 20000 }).toBeGreaterThan(9);
   await expect(page.locator('.plot canvas')).toHaveCount(4);
-  // Cada flecha de empuje mide lo que dice la leyenda: 1 m por cada 500 N/m.
+  // Cada flecha de empuje mide lo que dice la leyenda, 1 m por cada 500 N/m, y nace en la pala doblada.
   await pause(page);
-  await expect.poll(() => page.evaluate(() => {
+  await expect.poll(() => page.evaluate((shape) => {
     let worst = 0;
     window.__lab.scene.traverse((o) => {
       if (o.userData.forces !== 0) return;
-      const head = (o.children[1] as import('three').InstancedMesh).instanceMatrix.array;
-      window.__lab.live.frame!.sections[0].forEach((s, i) => { worst = Math.max(worst, Math.abs(head[i * 16 + 12] - s.normal / 500)); });
+      const { sample, sections } = window.__lab.live.frame!, head = (o.children[1] as import('three').InstancedMesh).instanceMatrix.array;
+      sections[0].forEach((s, i) => { worst = Math.max(worst, Math.abs(head[i * 16 + 12] - sample.flap[0] * shape[i] - s.normal / 500)); });
     });
     return worst;
-  })).toBeLessThan(0.02);
+  }, stationRadius.map(flapShape))).toBeLessThan(0.02);
   await panel(page, 'Rotor');
   await expect(page.locator('.plot canvas')).toHaveCount(6, { timeout: 20000 }); // polar, flexión (2) y curva (3)
   await expect(page.getByTestId('punta')).toContainText(' m');
@@ -192,7 +193,7 @@ test('embalamiento con paso fijo: la protección para y se puede volver a arranc
 });
 
 test('las lecciones aplican condiciones, corrigen y se recorren de principio a fin', async ({ page }) => {
-  test.slow(); // recorre los 49 pasos
+  test.slow(); // recorre todos los pasos
   await panel(page, 'Aprender');
   await page.locator('#leccion').selectOption('1');
   await page.getByRole('button', { name: '10 m/s' }).click();
@@ -206,7 +207,7 @@ test('las lecciones aplican condiciones, corrigen y se recorren de principio a f
     await expect(page.locator('#leccion')).toHaveValue(String(n));
     for (const step of lesson.steps) { await expect(page.locator('.lab h2')).toHaveText(step.title); await expect(page.locator('.lab .values dd').first()).not.toBeEmpty(); await page.getByRole('button', { name: 'Siguiente', exact: true }).click(); }
     await expect(page.locator('.drill')).toHaveCount(2);
-    await page.getByRole('button', { name: n < 9 ? 'Lección siguiente' : 'Ir a los retos' }).click();
+    await page.getByRole('button', { name: n < LESSONS.length - 1 ? 'Lección siguiente' : 'Ir a los retos' }).click();
   }
   await expect(page.getByRole('button', { name: 'Empezar' }).first()).toBeVisible();
 });
@@ -228,24 +229,48 @@ test('completar una lección se guarda, sobrevive a una recarga y se puede borra
     await drill.locator('input').fill('0'); await drill.getByRole('button', { name: 'Comprobar' }).click(); await expect(drill.locator('.answer')).toContainText('No sale eso');
     await drill.locator('input').fill(solve(await drill.locator('label').innerText())); await drill.getByRole('button', { name: 'Comprobar' }).click(); await expect(drill.locator('.answer')).toContainText('Correcto');
   }
-  await expect(page.getByTestId('progreso')).toContainText('1 de 10 lecciones');
+  await expect(page.getByTestId('progreso')).toContainText('1 de 11 lecciones');
   await page.reload(); await page.waitForFunction(() => window.__lab?.live.frame);
   await panel(page, 'Aprender');
-  await expect(page.getByTestId('progreso')).toContainText('1 de 10 lecciones');
+  await expect(page.getByTestId('progreso')).toContainText('1 de 11 lecciones');
   await page.getByRole('button', { name: 'Borrar progreso' }).click(); await page.getByRole('button', { name: 'Sí, borrar' }).click();
-  await expect(page.getByTestId('progreso')).toContainText('0 de 10 lecciones');
+  await expect(page.getByTestId('progreso')).toContainText('0 de 11 lecciones');
+});
+
+test('las palas se doblan en la escena lo que calcula el motor', async ({ page }) => {
+  const bend = await page.evaluate(async () => {
+    const { scene, motion } = window.__lab, blades: import('three').Mesh[] = [];
+    scene.traverse((o) => { const m = (o as import('three').Mesh).material as import('three').Material | undefined; if (m?.userData?.bend) blades.push(o as import('three').Mesh); });
+    await new Promise((r) => setTimeout(r, 1500));
+    const m = blades[0].material as import('three').Material, u = m.userData.bend.value as import('three').Vector2;
+    return { count: blades.length, length: u.length(), flap: (motion as unknown as { flap: number[] }).flap };
+  });
+  expect(bend.count).toBeGreaterThanOrEqual(3);
+  expect(Math.min(...bend.flap.map((f) => Math.abs(f - bend.length)))).toBeLessThan(0.1); expect(bend.length).toBeGreaterThan(1);
+});
+
+test('vida: espectro, mantenimiento y recorte actúan sobre datos reales', async ({ page }) => {
+  await panel(page, 'Vida');
+  await page.locator('#tiempo').selectOption('20');
+  await expect(page.getByTestId('ritmos')).toContainText('0,34 Hz', { timeout: 60_000 });
+  await expect(page.getByTestId('fatiga')).toContainText('MN·m');
+  const before = await page.getByTestId('estrategias').innerText();
+  await page.locator('#vida').fill('8'); await expect(page.getByTestId('estrategias')).not.toHaveText(before);
+  await page.locator('#recorte').fill('0.2');
+  await expect.poll(() => page.evaluate(() => window.__lab.lab.getState().inputs.shaving)).toBe(0.2);
+  await expect(page.getByTestId('estrategias')).toBeVisible({ timeout: 60_000 }); // la curva se recalcula con el recorte
 });
 
 test('la evaluación corrige al entregar y guarda la nota', async ({ page }) => {
   await panel(page, 'Aprender');
   await page.getByRole('button', { name: 'Evaluación', exact: true }).click(); await page.getByRole('button', { name: 'Empezar la evaluación' }).click();
-  const items = await page.locator('.exam li').all(); expect(items.length).toBe(10);
+  const items = await page.locator('.exam li').all(); expect(items.length).toBe(11);
   for (const li of items.slice(0, 8)) await li.locator('input').fill(solve(await li.locator('label').innerText()));
-  await expect(page.locator('.exam')).toContainText('Faltan 2 respuestas');
+  await expect(page.locator('.exam')).toContainText('Faltan 3 respuestas');
   await page.getByRole('button', { name: 'Entregar' }).click();
-  await expect(page.locator('.exam > .answer')).toContainText('8 de 10 aciertos. Has aprobado');
+  await expect(page.locator('.exam > .answer')).toContainText('8 de 11 aciertos. Has aprobado');
   await page.getByRole('button', { name: 'Salir' }).click();
-  await expect(page.locator('.lab')).toContainText('Tu mejor resultado: 8 de 10');
+  await expect(page.locator('.lab')).toContainText('Tu mejor resultado: 8 de 11');
 });
 
 test('un reto se supera al cumplir sus condiciones en la simulación, no antes', async ({ page }) => {

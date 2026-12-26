@@ -126,7 +126,7 @@ export const MONITOR = { vibration: { warning: 0.7, trip: 1.2, average: 10 }, sp
 export const VANE_OFFSET = 25;
 
 export const LIMITS = {
-  turbulence: { min: 0, max: 0.2 },
+  turbulence: { min: 0, max: 0.2 }, shaving: { min: 0, max: 0.25 },
   wind: { min: 0, max: 30 },
   shear: { min: 0, max: 0.4 },
   pitch: { min: 0, max: 90 },

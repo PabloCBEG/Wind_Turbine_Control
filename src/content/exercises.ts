@@ -8,6 +8,8 @@ import { nf } from '../ui/format';
 type Data = Record<string, number>;
 export interface Exercise {
   id: string; lesson: string; unit: string; digits: number;
+  /** Margen admitido, fracción de la solución; 0,02 por defecto. */
+  margin?: number;
   /** Valores posibles de cada dato. */
   data: Record<string, number[]>;
   text: (d: Data) => string; answer: (d: Data) => number;
@@ -116,6 +118,16 @@ export const EXERCISES: Exercise[] = [
     text: ({ p, c }) => `¿Cuánta energía produce en un año una turbina de ${p} MW con un factor de capacidad del ${c} %?`, answer: ({ p, c }) => (p * HOURS * c) / 1e5,
     hint: 'Potencia por 8.766 horas y por el factor de capacidad como fracción. Pasa el resultado de MWh a GWh.', solution: ({ p, c }) => `E = ${p} · 8.766 · ${nf(c / 100, 2)} / 1.000`,
   },
+  {
+    id: 'vida-fatiga', lesson: 'mantenimiento', unit: '', digits: 2, data: { s: [5, 8, 10, 15, 20], m: [4, 10] },
+    text: ({ s, m }) => `Una mejora del control baja un ${s} % la carga equivalente de una pieza ${m === 4 ? 'de acero soldado (m = 4)' : 'de fibra de vidrio (m = 10)'}. ¿Por cuánto se multiplica su vida a fatiga?`, answer: ({ s, m }) => (1 - s / 100) ** -m,
+    hint: 'La vida cambia con (S₁/S₂) elevado a m. Si la carga baja un 10 %, S₂ = 0,9·S₁.', solution: ({ s, m }) => `(1/${nf(1 - s / 100, 2)})^${m}`,
+  },
+  {
+    id: 'disponibilidad', lesson: 'mantenimiento', unit: '%', digits: 1, margin: 0.002, data: { f: [1200, 1800, 2500, 4000], r: [40, 75, 120] },
+    text: ({ f, r }) => `Una turbina funciona de media ${nf(f)} horas entre averías y cada reparación la detiene ${r} horas. ¿Cuál es su disponibilidad, en tanto por ciento?`, answer: ({ f, r }) => (100 * f) / (f + r),
+    hint: 'Divide el tiempo en marcha entre el total, que incluye la reparación.', solution: ({ f, r }) => `D = ${nf(f)} / (${nf(f)} + ${r}) · 100`,
+  },
 ];
 
 export interface Problem { exercise: Exercise; d: Data }
@@ -136,6 +148,6 @@ export function readings(text: string): number[] {
 }
 /** Correcto con un margen del 2 % o media unidad de la última cifra pedida. */
 export function grade({ exercise, d }: Problem, text: string): boolean {
-  const right = exercise.answer(d), margin = Math.max(Math.abs(right) * 0.02, 0.5 * 10 ** -exercise.digits);
+  const right = exercise.answer(d), margin = Math.max(Math.abs(right) * (exercise.margin ?? 0.02), 0.5 * 10 ** -exercise.digits);
   return readings(text).some((v) => Math.abs(v - right) <= margin + 1e-12);
 }
