@@ -37,12 +37,29 @@ const blade = read('NRELOffshrBsline5MW_AeroDyn_blade.dat').filter(isData).map(n
 const tower = read('NRELOffshrBsline5MW_Onshore_ElastoDyn_Tower.dat').filter(isData).map(nums)
   .map(([h, massPerLength, stiffness]) => ({ h, massPerLength, stiffness }));
 
+// Polares: ángulo de ataque (°), sustentación y resistencia.
+const polars = airfoilNames.map((name) => {
+  const lines = read(`airfoils/${name}.dat`), k = lines.findIndex((l) => /NumAlf/.test(l));
+  const rows = lines.slice(k + 1).filter((l) => /^\s*-?\d/.test(l)).slice(0, parseInt(lines[k])).map(nums);
+  return { alpha: rows.map((r) => r[0]), cl: rows.map((r) => r[1]), cd: rows.map((r) => r[2]) };
+});
+
+const discon = read('DISCON.IN');
+const control = (name) => Number(discon.find((l) => l.includes(`! ${name}`)).trim().split(/\s+/)[0]);
+
 const out = {
   tipRadius: param('TipRad'), hubRadius, precone: -param('PreCone(1)'), overhang: -param('OverHang'),
   shaftTilt: -param('ShftTilt'), towerToShaft: param('Twr2Shft'), towerHeight: param('TowerHt'),
   hubMass: param('HubMass'), hubInertia: param('HubIner'), nacelleMass: param('NacMass'),
-  generatorInertia: param('GenIner'), gearRatio: param('GBRatio'), ratedRotorSpeed: param('RotSpeed'),
-  torsionStiffness: param('DTTorSpr'), torsionDamping: param('DTTorDmp'), blade, tower, airfoils,
+  generatorInertia: param('GenIner'), drivetrainInertia: control('WE_Jtot'), generatorEfficiency: control('VS_GenEff') / 100, gearRatio: param('GBRatio'), ratedRotorSpeed: param('RotSpeed'),
+  torsionStiffness: param('DTTorSpr'), torsionDamping: param('DTTorDmp'), blade, tower, airfoils, polars,
 };
 writeFileSync(new URL('../src/model/nrel5mw.json', import.meta.url), JSON.stringify(out) + '\n');
 console.log(`palas: ${blade.length} secciones; torre: ${tower.length}; perfiles: ${airfoils.length}`);
+
+// Tabla Cp/Ct de ROSCO: solo se usa en las pruebas, como referencia independiente de nuestra aerodinámica.
+const table = read('Cp_Ct_Cq.NREL5MW.txt');
+const block = (title, n) => table.slice(table.findIndex((l) => title.test(l)) + 1).filter((l) => l.trim() && !l.startsWith('#')).slice(0, n).map(nums);
+const pitch = block(/Pitch angle vector/, 1)[0], tsr = block(/TSR vector/, 1)[0];
+writeFileSync(new URL('../tests/rosco-cp.json', import.meta.url),
+  JSON.stringify({ pitch, tsr, cp: block(/Power coeff/, tsr.length), ct: block(/Thrust coeff/, tsr.length) }) + '\n');

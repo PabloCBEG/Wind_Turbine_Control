@@ -1,6 +1,6 @@
 /** Catálogo de componentes: textos y datos de las fichas. Los valores salen de la ficha de la turbina. */
 import {
-  GEARBOX as G, GENERATOR, NREL, gearboxRatio, highSpeedOffset, hubHeight, planetaryRatio, synchronousRpm, towerSections, type Source,
+  GEARBOX as G, GEARBOX_LOSS, GENERATOR, NREL, gearboxRatio, highSpeedOffset, hubHeight, planetaryRatio, synchronousRpm, towerSections, type Source,
 } from '../model/turbine';
 import { shaftSpeeds } from '../engine/kinematics';
 
@@ -90,6 +90,7 @@ export const PARTS: PartInfo[] = [
     data: [
       { label: 'Relación total', value: `${nf(gearboxRatio)}:1`, source: 'nrel' },
       { label: 'Etapas', value: 'Dos planetarias y una paralela', source: 'supuesto' },
+      { label: 'Pérdidas en nominal', value: `${nf((GEARBOX_LOSS.mesh + GEARBOX_LOSS.friction) * 100, 1)} % aprox.`, source: 'supuesto' },
       { label: 'Dentado', value: 'Recto en el modelo; helicoidal en máquinas reales', source: 'representativo' },
     ] },
   { id: 'etapa-1', name: 'Primera etapa planetaria', system: 'transmision',
@@ -122,7 +123,10 @@ export const PARTS: PartInfo[] = [
   { id: 'generador-carcasa', name: 'Carcasa del generador', system: 'generador', shell: true,
     what: 'Envolvente que soporta el estátor y guía el aire de refrigeración.',
     how: 'Evacua el calor de las pérdidas en el cobre y el hierro.',
-    data: [{ label: 'Rendimiento del generador', value: `${nf(94.4, 1)} %`, source: 'nrel' }] },
+    data: [
+      { label: 'Rendimiento total en nominal', value: `${nf(NREL.generatorEfficiency * 100, 1)} %`, source: 'nrel' },
+      { label: 'Tensión del estátor', value: `${GENERATOR.statorVoltage} V`, source: 'supuesto' },
+    ] },
   { id: 'estator', name: 'Estátor', system: 'generador',
     what: 'Parte fija: núcleo de chapa magnética con tres devanados de cobre.',
     how: 'Se conecta directamente a la red. Sus corrientes trifásicas crean un campo magnético que gira a la velocidad de sincronismo.',
@@ -143,7 +147,10 @@ export const PARTS: PartInfo[] = [
   { id: 'anillos', name: 'Anillos rozantes', system: 'generador',
     what: 'Tres anillos de cobre con escobillas de grafito.',
     how: 'Llevan la corriente entre el convertidor, que está fijo, y el devanado del rotor, que gira. Las escobillas se desgastan y exigen mantenimiento periódico.',
-    data: [{ label: 'Número de anillos', value: '3, uno por fase', source: 'supuesto' }] },
+    data: [
+      { label: 'Número de anillos', value: '3, uno por fase', source: 'supuesto' },
+      { label: 'Espiras estátor / rotor', value: nf(GENERATOR.turnsRatio, 1), source: 'supuesto' },
+    ] },
   { id: 'convertidor', name: 'Convertidor de potencia', system: 'electrico',
     what: 'Dos convertidores electrónicos unidos por un bus de corriente continua.',
     how: 'Regula las corrientes del rotor y, con ellas, el par y la potencia reactiva. Solo maneja la potencia de deslizamiento, una fracción de la total.',

@@ -1,20 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { shaftSpeeds } from '../engine/kinematics';
-import { LIMITS, NREL } from '../model/turbine';
+import { DEG, LIMITS } from '../model/turbine';
+import { COLORS } from '../scene/Vectors';
+import { nf } from './format';
+import { command, resetLab, setClock, setInputs, useLab } from './lab';
+import { Slider } from './Slider';
 import { useStore } from './store';
 
-const nf = (v: number, d = 0) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
-
-function Slider({ id, label, value, min, max, step, unit, digits = 0, onChange }: {
-  id: string; label: string; value: number; min: number; max: number; step: number; unit: string; digits?: number; onChange: (v: number) => void;
-}) {
-  return (
-    <div className="slider">
-      <label htmlFor={id}>{label}</label><output htmlFor={id}>{nf(value, digits)} {unit}</output>
-      <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(+e.target.value)} />
-    </div>
-  );
-}
 const Toggle = ({ on, onClick, disabled, children }: { on: boolean; onClick: () => void; disabled?: boolean; children: ReactNode }) => (
   <button className="toggle" aria-pressed={on} disabled={disabled} onClick={onClick}>{children}</button>
 );
@@ -28,45 +19,66 @@ function Inspect() {
         <Toggle on={s.section} onClick={() => s.set({ section: !s.section })}>Corte</Toggle>
         <Toggle on={s.translucent} disabled={s.section} onClick={() => s.set({ translucent: !s.translucent })}>Carcasas translúcidas</Toggle>
         <Toggle on={s.guides} disabled={s.explode >= 0.02} onClick={() => s.set({ guides: !s.guides })}>Ejes y cotas</Toggle>
-        <button className="toggle plain" onClick={s.reset}>Restablecer</button>
+        <Toggle on={s.vectors} disabled={s.explode >= 0.02} onClick={() => s.set({ vectors: !s.vectors })}>Fuerzas y viento</Toggle>
+        <button className="toggle plain" onClick={() => { s.reset(); resetLab(); }}>Restablecer</button>
       </div>
     </div>
   );
 }
 
-function Motion() {
-  const s = useStore(), v = shaftSpeeds(s.rpm);
+function VectorKey() {
+  const field = useStore((s) => s.view.name === 'generador');
+  if (!useStore((s) => s.vectors && s.explode < 0.02)) return null;
+  if (field) return (
+    <ul className="key">
+      <li><i style={{ background: COLORS.north }} />Campo magnético hacia fuera</li><li><i style={{ background: COLORS.south }} />Hacia dentro</li>
+      <li>Gira a 1.000 rpm, la velocidad de sincronismo. Ralentiza el tiempo 100 veces para verlo.</li>
+    </ul>
+  );
+  return (
+    <ul className="key">
+      <li><i style={{ background: COLORS.wind }} />Viento: 1 m por cada m/s</li>
+      <li><i style={{ background: COLORS.normal }} />Empuje sobre la pala: 1 m por cada 500 N/m</li>
+      <li><i style={{ background: COLORS.tangential }} />Fuerza que la hace girar: misma escala</li>
+    </ul>
+  );
+}
+
+function Operate() {
+  const { inputs: i, running, timeScale, frame } = useLab(), pitch = (frame?.sample.pitch ?? 0) / DEG;
   return (
     <div className="group motion">
       <div className="sliders">
-        <Slider id="rpm" label="Velocidad del rotor" value={s.rpm} {...LIMITS.rotorRpm} step={0.1} unit="rpm" digits={1} onChange={(rpm) => s.set({ rpm })} />
-        <Slider id="paso" label="Paso de pala" value={s.pitch} {...LIMITS.pitch} step={1} unit="°" onChange={(pitch) => s.set({ pitch })} />
-        <Slider id="orientacion" label="Orientación" value={s.yaw} {...LIMITS.yaw} step={1} unit="°" onChange={(yaw) => s.set({ yaw })} />
+        <Slider id="viento" label="Viento" value={i.wind} {...LIMITS.wind} step={0.5} unit="m/s" digits={1} onChange={(wind) => setInputs({ wind })} />
+        <Slider id="paso" label="Paso de pala" value={i.autoPitch ? pitch : i.pitch} {...LIMITS.pitch} step={0.5} unit="°" digits={1} disabled={i.autoPitch} onChange={(v) => setInputs({ pitch: v })} />
+        <Slider id="orientacion" label="Desalineación" value={i.yaw} {...LIMITS.yaw} step={1} unit="°" onChange={(yaw) => setInputs({ yaw })} />
+        <Slider id="perfil" label="Viento según altura" value={i.shear} {...LIMITS.shear} step={0.05} unit="" digits={2} onChange={(shear) => setInputs({ shear })} />
       </div>
       <div className="readouts">
-        <button className="toggle" aria-pressed={s.running} onClick={() => s.set({ running: !s.running })}>{s.running ? 'Pausar' : 'Girar'}</button>
-        <button className="toggle" onClick={() => s.set({ rpm: NREL.ratedRotorSpeed })}>Nominal</button>
+        <button className="toggle" onClick={() => setClock({ running: !running })}>{running ? 'Pausar' : 'Continuar'}</button>
+        <button className="toggle" disabled={!running || !!frame?.gusting} onClick={() => command('gust')}>{frame?.gusting ? 'Ráfaga en curso' : 'Lanzar ráfaga'}</button>
+        <Toggle on={i.autoPitch} onClick={() => setInputs(i.autoPitch ? { autoPitch: false, pitch: Math.round(pitch * 2) / 2 } : { autoPitch: true })}>Paso automático</Toggle>
         <label className="speed" htmlFor="tiempo">Tiempo
-          <select id="tiempo" value={s.timeScale} onChange={(e) => s.set({ timeScale: +e.target.value })}>
-            <option value={1}>real</option><option value={0.1}>10 veces más lento</option><option value={0.01}>100 veces más lento</option>
+          <select id="tiempo" value={timeScale} onChange={(e) => setClock({ timeScale: +e.target.value })}>
+            <option value={5}>5 veces más rápido</option><option value={1}>real</option><option value={0.1}>10 veces más lento</option><option value={0.01}>100 veces más lento</option>
           </select>
         </label>
-        <p>Generador <b data-testid="gen-rpm">{nf(v.generator)} rpm</b></p>
+        <p>Simulados <b>{nf(frame?.sample.time ?? 0)} s</b></p>
       </div>
-      <p className="note">Movimiento impuesto por ti: esta versión todavía no calcula viento, fuerzas ni potencia.</p>
+      <VectorKey />
     </div>
   );
 }
 
 export function Controls() {
-  const [tab, setTab] = useState<'ver' | 'mover' | null>(() => (innerWidth > 900 ? 'mover' : null));
+  const [tab, setTab] = useState<'ver' | 'operar' | null>(() => (innerWidth > 900 ? 'operar' : null));
   return (
     <div className="controls" data-tab={tab ?? ''}>
       <div className="tabs">
         <button aria-expanded={tab === 'ver'} onClick={() => setTab(tab === 'ver' ? null : 'ver')}>Inspeccionar</button>
-        <button aria-expanded={tab === 'mover'} onClick={() => setTab(tab === 'mover' ? null : 'mover')}>Mover</button>
+        <button aria-expanded={tab === 'operar'} onClick={() => setTab(tab === 'operar' ? null : 'operar')}>Operar</button>
       </div>
-      <Inspect /><Motion />
+      <Inspect /><Operate />
     </div>
   );
 }

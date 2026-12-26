@@ -1,7 +1,15 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Scene } from '../scene/Scene';
 import { Catalog } from './Catalog';
 import { Controls } from './Controls';
+import { useLab, type Panel } from './lab';
+import { BladeSection } from './panels/BladeSection';
+import { Curve } from './panels/Curve';
+import { EnergyPanel } from './panels/Energy';
+import { Experiments } from './panels/Experiments';
+import { GridPanel } from './panels/Grid';
+import { LessonPanel } from './panels/LessonPanel';
+import { Measures } from './panels/Measures';
 import { PartCard } from './PartCard';
 import { useStore, type View } from './store';
 
@@ -27,8 +35,25 @@ function Header() {
   );
 }
 
+const PANELS: [Panel, string, () => ReactNode][] = [
+  ['medidas', 'Medidas', Measures], ['pala', 'Pala', BladeSection], ['energia', 'Energía', EnergyPanel], ['red', 'Red', GridPanel], ['curva', 'Curva', Curve], ['leccion', 'Lección', LessonPanel], ['ensayos', 'Ensayos', Experiments],
+];
+
+/** Zona derecha: la ficha de la pieza elegida o uno de los paneles del laboratorio. */
+function Side() {
+  const selected = useStore((s) => s.selected), panel = useLab((s) => s.panel);
+  const open = (p: Panel) => { useStore.getState().select(null); useLab.setState({ panel: !selected && panel === p ? null : p }); };
+  return (
+    <div className="side" data-open={!!selected || !!panel}>
+      <nav aria-label="Laboratorio">{PANELS.map(([id, name]) => <button key={id} aria-pressed={!selected && panel === id} onClick={() => open(id)}>{name}</button>)}</nav>
+      {selected ? <PartCard key={selected} id={selected} />
+        : PANELS.map(([id, name, Body]) => id === panel && <section key={id} className="card lab" aria-label={name}><Body /></section>)}
+    </div>
+  );
+}
+
 export function App() {
-  const mode = useStore((s) => s.mode), selected = useStore((s) => s.selected);
+  const mode = useStore((s) => s.mode);
   const [catalog, setCatalog] = useState(() => innerWidth > 900);
   return (
     <div className={`app ${mode}`}>
@@ -36,7 +61,7 @@ export function App() {
       <Header />
       <button className="catalog-toggle" aria-expanded={catalog} onClick={() => setCatalog(!catalog)}>{catalog ? 'Ocultar piezas' : 'Piezas'}</button>
       {catalog && <Catalog onPick={() => { if (innerWidth <= 900) setCatalog(false); }} />}
-      {selected && <PartCard key={selected} id={selected} />}
+      <Side />
       <Controls />
     </div>
   );

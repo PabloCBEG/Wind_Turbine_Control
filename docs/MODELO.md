@@ -28,11 +28,97 @@ Dos etapas planetarias con corona fija (24/36/96 dientes, 5:1 cada una) y una pa
 Los perfiles son de evolvente a 20° y el engrane se comprueba en las pruebas. Los dientes son rectos;
 en una máquina real serían helicoidales.
 
-## Cinemática
+## Viento
 
-La velocidad del rotor, el paso y la orientación los fija el usuario. No hay inercia, par ni límite de velocidad de los
-accionamientos. A velocidad nominal el generador gira casi 20 vueltas por segundo: en pantalla parece ir más despacio o al
-revés por el muestreo de los fotogramas. Para verlo bien, usa el tiempo ralentizado.
+- Velocidad a la altura del buje y perfil vertical V(z) = V_buje·(z/H)^α. Densidad fija de 1,225 kg/m³.
+- Al cambiar el viento a mano, el valor real se acerca al pedido a 1 m/s por segundo (supuesto): un salto instantáneo
+  en todo el rotor no es realista.
+- Ráfaga: ráfaga extrema de operación de IEC 61400-1, clase I y turbulencia B, de 10,5 s.
+- **No hay turbulencia, sombra de torre ni estelas de otras turbinas.**
+
+## Aerodinámica
+
+Método del elemento de pala y cantidad de movimiento (BEM), cuasiestacionario, en 17 secciones por pala. Cada sección se
+resuelve con la ecuación única de Ning, pérdidas de Prandtl en punta y buje y corrección de Buhl. Incluye conicidad,
+inclinación, desalineación y perfil vertical, evaluados en el azimut real de cada pala.
+
+Comparación con la tabla Cp de ROSCO, calculada con otro programa (CCBlade), en 225 puntos con perfil 0,2:
+
+| | Este modelo | ROSCO |
+|---|---|---|
+| Cp máximo | 0,469 (TSR 7,5; paso 0°) | 0,466 (TSR 7,5; paso 0°) |
+| Error cuadrático medio de Cp | 0,005 | |
+
+Sin inclinación, conicidad ni perfil vertical el mismo método da 0,488: esas tres condiciones explican la diferencia entre
+valores publicados. Límites: no hay retardo de la estela ni pérdida dinámica, así que en transitorios rápidos las cargas
+son aproximadas. Con desalineación no se corrige la estela oblicua; por eso el control llega solo a ±60°, y a partir de
+unos 30° el resultado es orientativo.
+
+## Dinámica y control
+
+- Dos masas, rotor y generador, unidas por un eje con la rigidez y el amortiguamiento de NREL. Frecuencia propia de
+  torsión: 2,2 Hz, comprobada en las pruebas. Palas y torre rígidas hasta la fase 8.
+- Parada, la transmisión no gira hacia atrás.
+- Runge-Kutta 4 con paso de 20 ms. Con la mitad de paso, el pico de velocidad cambia menos del 0,1 %.
+- Balance comprobado: energía captada = generador + pérdidas de la multiplicadora + amortiguamiento + energía almacenada.
+- Par: ley de NREL por tramos (conexión a 670 rpm, par óptimo k·ω², transición y potencia constante), con filtro de la
+  velocidad y límite de variación de 15 kN·m/s.
+- Paso: PI de ganancia programada de NREL, sin acumulación en los topes, con velocidad máxima de 8°/s. Accionamiento ideal.
+- Las constantes son las del controlador de referencia de NREL. No se ha podido releer el informe original desde el
+  entorno de desarrollo para contrastar el ángulo de programación de ganancia (6,30°).
+- Protecciones, supuestas: velocidad superior al 120 % de la nominal o viento medio (filtro de 10 s) superior a 25 m/s.
+  Las palas van a bandera y el generador se desconecta.
+
+En régimen permanente, entre 5 y 25 m/s, la velocidad y la potencia en el eje quedan a menos del 5 % de las obtenidas con
+la tabla de ROSCO, y el paso a menos de 0,5°. La potencia eléctrica queda a menos del 5 % desde 8 m/s. Entre 5 y 7 m/s
+puede ser hasta un 15 % menor que la de NREL, porque NREL supone un rendimiento constante y aquí baja a carga parcial.
+
+## Multiplicadora: pérdidas
+
+2 % del par transmitido más un rozamiento equivalente al 0,5 % de la potencia nominal, según la tesis de A. Petersson
+(Chalmers, 2005) para una máquina de 2 MW. NREL define su ley de par para una multiplicadora ideal: el control descuenta
+estas pérdidas, de modo que el rotor ve el mismo par que en la referencia.
+
+## Generador
+
+DFIG de 6 polos a 50 Hz, unido a una red ideal de tensión y frecuencia fijas. El circuito equivalente por fase da las consignas
+de corriente para el par y la reactiva pedidos, y el punto estacionario de la curva de potencia. En la simulación se integran
+además los flujos del estátor y del rotor en ejes unidos a la tensión de red, con Runge-Kutta 4 a 0,2 ms y la velocidad
+constante durante cada paso mecánico de 20 ms. Ambos coinciden a menos del 2 % en régimen permanente, comprobado en las pruebas.
+
+- **Supuesto:** NREL no publica tipo ni parámetros. Impedancias por unidad típicas (dispersión 0,15 + 0,15,
+  magnetización 4), 950 V y relación de espiras 0,4.
+- **Ajustado:** resistencias de 0,0116 por unidad, cerca del valor típico de 0,01, para que el rendimiento total a
+  potencia nominal sea el 94,4 % de NREL. No es, por tanto, una predicción.
+- **Pérdidas:** ventilación, cobre, hierro (constante mientras está conectado) y convertidor (caída de los
+  semiconductores más resistencia). El balance cierra por debajo de 1 mW.
+- **No se representa:** saturación, armónicos, desequilibrios, temperatura ni huecos de tensión. La red no reacciona: ni su
+  tensión cambia con la reactiva ni su frecuencia con la potencia.
+- Muy cerca del arranque las pérdidas fijas pueden superar a la potencia generada: la entrega neta es negativa.
+
+## Convertidor, bus de continua y conexión
+
+Todos los valores de esta sección son **supuestos** típicos; NREL no los publica.
+
+- **Convertidores:** representados por su tensión media, sin conmutación. El del rotor controla la corriente con un PI
+  (600 rad/s), limitado por la tensión del bus. El de red mantiene el bus con otro PI (100 rad/s), con un retardo de 2 ms y
+  un máximo de 0,3 por unidad. Trabaja sin reactiva: toda la entrega el estátor.
+- **Bus:** 1.500 V y 30 mF, unos 34 kJ. Se integra su balance de energía.
+- **Límites:** corriente nominal en el estátor y 1,1 por unidad en el rotor. Si se superan se recorta la reactiva, no la activa.
+- **Conexión:** al llegar a 670 rpm el rotor se magnetiza en 1 s con el estátor abierto. El interruptor cierra cuando la
+  diferencia de tensión baja del 2 %. Se abre sin corriente por debajo de 650 rpm o tras una protección.
+- **Transformador:** 0,95/33 kV, reactancia del 6 %, resistencia del 0,6 % y pérdidas en vacío del 0,1 %. Los 5 MW de NREL se
+  miden antes de él, así que a la red llegan unos 4,97 MW. Con el generador desconectado no se cuentan sus pérdidas en vacío.
+- **Osciloscopio:** ondas reconstruidas a partir de las corrientes calculadas, con una muestra por milisegundo.
+
+El campo dibujado en el frente del generador es el reparto senoidal ideal de seis polos, girando a 1.000 rpm. Su
+velocidad y sentido salen del modelo; la longitud de las flechas es relativa.
+
+## Movimiento en pantalla
+
+El rotor, las palas y la transmisión se dibujan en la posición calculada. A velocidad nominal el generador da casi
+20 vueltas por segundo: en pantalla parece ir más despacio o al revés por el muestreo de los fotogramas. Para verlo bien,
+usa el tiempo ralentizado.
 
 ## Visualización
 

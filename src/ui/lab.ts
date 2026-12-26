@@ -1,0 +1,84 @@
+/** Enlace con el motor: entradas del usuario, último estado calculado e historial. No calcula física. */
+import { create } from 'zustand';
+import type { CurvePoint, Frame, Reply, Request, Scenario } from '../engine/protocol';
+import { DEFAULTS, type Inputs, type Sample } from '../engine/simulation';
+import EngineWorker from '../engine/worker?worker&inline';
+import { LIMITS } from '../model/turbine';
+
+export type Panel = 'medidas' | 'pala' | 'energia' | 'red' | 'curva' | 'leccion' | 'ensayos';
+interface Lab {
+  inputs: Inputs; running: boolean; timeScale: number; panel: Panel | null;
+  /** Último estado del motor, refrescado unas 10 veces por segundo para los números de pantalla. */
+  frame: Frame | null;
+  curve: CurvePoint[] | null;
+}
+export const HISTORY = 60; // s
+
+/** Estado a ritmo de fotograma; se lee en el bucle de dibujo sin pasar por React. */
+export const live = { frame: null as Frame | null, stamp: 0, history: [] as Sample[] };
+
+/** Segundos simulados desde el último estado recibido: solo sirven para dibujar entre dos estados. */
+export function sinceFrame() {
+  const { running, timeScale } = useLab.getState();
+  return live.frame ? live.frame.pending + (running ? Math.min(0.25, (performance.now() - live.stamp) / 1000) * timeScale : 0) : 0;
+}
+export const simTime = () => (live.frame ? live.frame.sample.time + sinceFrame() : 0);
+
+export const useLab = create<Lab>(() => ({ inputs: DEFAULTS, running: true, timeScale: 1, panel: innerWidth > 900 ? 'medidas' : null, frame: null, curve: null }));
+
+const engine = new EngineWorker(), bench = new EngineWorker();
+const ask = (w: Worker, m: Request) => w.postMessage(m);
+let shown = 0, job = 0;
+engine.onmessage = ({ data }: MessageEvent<Reply>) => {
+  if (data.type !== 'frame') return;
+  live.frame = data.frame; live.stamp = performance.now();
+  const h = live.history;
+  if (h.length && data.frame.history[0]?.time === 0) h.length = 0; // se ha reiniciado
+  h.push(...data.frame.history);
+  const from = h.findIndex((s) => s.time >= data.frame.sample.time - HISTORY);
+  if (from > 0) h.splice(0, from);
+  if (live.stamp - shown > 95 || !useLab.getState().running) { shown = live.stamp; useLab.setState({ frame: data.frame }); }
+};
+
+const jobs = new Map<number, (r: Reply) => void>();
+bench.onmessage = ({ data }: MessageEvent<Reply>) => { if ('id' in data) jobs.get(data.id)?.(data); };
+
+const clamp = (v: number, l: { min: number; max: number }) => Math.min(l.max, Math.max(l.min, Number.isFinite(v) ? v : 0));
+export function setInputs(patch: Partial<Inputs>) {
+  const p = { ...patch };
+  for (const k of ['wind', 'shear', 'pitch', 'yaw', 'reactive'] as const) if (p[k] !== undefined) p[k] = clamp(p[k], LIMITS[k]);
+  useLab.setState((s) => ({ inputs: { ...s.inputs, ...p } }));
+  ask(engine, { type: 'inputs', patch: p });
+  if (p.shear !== undefined) requestCurve();
+}
+export function setClock(c: { running?: boolean; timeScale?: number }) {
+  useLab.setState(c);
+  const s = useLab.getState();
+  ask(engine, { type: 'clock', running: s.running, scale: s.timeScale });
+}
+export const command = (type: 'gust' | 'rearm' | 'restart') => ask(engine, { type });
+
+let curveTimer: ReturnType<typeof setTimeout> | undefined;
+function requestCurve() {
+  clearTimeout(curveTimer);
+  curveTimer = setTimeout(() => {
+    const id = ++job;
+    useLab.setState({ curve: null });
+    jobs.set(id, (r) => { jobs.delete(id); if (r.type === 'curve' && ![...jobs.keys()].some((j) => j > id)) useLab.setState({ curve: r.points }); });
+    ask(bench, { type: 'curve', id, inputs: { ...DEFAULTS, shear: useLab.getState().inputs.shear } });
+  }, 250);
+}
+export function runExperiment(scenarios: Scenario[], onProgress: (done: number) => void): Promise<Sample[][]> {
+  const id = ++job;
+  return new Promise((resolve) => {
+    jobs.set(id, (r) => { if (r.type === 'progress') onProgress(r.done); if (r.type === 'experiment') { jobs.delete(id); resolve(r.runs); } });
+    ask(bench, { type: 'experiment', id, scenarios });
+  });
+}
+export function resetLab() {
+  useLab.setState({ inputs: DEFAULTS, running: true, timeScale: 1 });
+  ask(engine, { type: 'inputs', patch: DEFAULTS });
+  setClock({}); command('restart'); requestCurve();
+}
+ask(engine, { type: 'inputs', patch: DEFAULTS });
+requestCurve();

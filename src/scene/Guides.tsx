@@ -3,12 +3,13 @@ import { Line } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { DEG, NREL, hubHeight } from '../model/turbine';
+import { useLab } from '../ui/lab';
 import { useStore } from '../ui/store';
 import type { Vec3 } from './Part';
 
 const INK = '#34505c';
 /** Rótulo de tamaño constante en pantalla, dibujado como textura. */
-function Label({ position, text }: { position: Vec3; text: string }) {
+export function Label({ position, text }: { position: Vec3; text: string }) {
   const height = useThree((s) => s.size.height), fov = useThree((s) => (s.camera as THREE.PerspectiveCamera).fov);
   const { map, aspect } = useMemo(() => {
     const c = document.createElement('canvas'), g = c.getContext('2d')!, font = "500 40px 'IBM Plex Sans', sans-serif";
@@ -41,7 +42,7 @@ function Dimension({ a, b, text }: { a: Vec3; b: Vec3; text: string }) {
 /** Ejes y cotas del modo ingeniería. Solo tienen sentido con la turbina montada. */
 export function Guides() {
   const show = useStore((s) => s.guides && s.explode < 0.02);
-  const yaw = useStore((s) => s.yaw), view = useStore((s) => s.view.name);
+  const yaw = useLab((s) => s.inputs.yaw), view = useStore((s) => s.view.name);
   if (!show) return null;
   const R = NREL.tipRadius * Math.cos(NREL.precone * DEG);
   const far = view === 'conjunto' || view === 'rotor';
