@@ -27,7 +27,14 @@ function Inspect() {
 }
 
 function VectorKey() {
+  const field = useStore((s) => s.view.name === 'generador');
   if (!useStore((s) => s.vectors && s.explode < 0.02)) return null;
+  if (field) return (
+    <ul className="key">
+      <li><i style={{ background: COLORS.north }} />Campo magnético hacia fuera</li><li><i style={{ background: COLORS.south }} />Hacia dentro</li>
+      <li>Gira a 1.000 rpm, la velocidad de sincronismo. Ralentiza el tiempo 100 veces para verlo.</li>
+    </ul>
+  );
   return (
     <ul className="key">
       <li><i style={{ background: COLORS.wind }} />Viento: 1 m por cada m/s</li>

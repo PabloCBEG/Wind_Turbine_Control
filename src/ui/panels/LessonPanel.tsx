@@ -1,14 +1,18 @@
 import { useState } from 'react';
-import { LESSON } from '../../content/lesson';
+import { LESSONS } from '../../content/lessons';
 import { setClock, setInputs, useLab } from '../lab';
 
 export function LessonPanel() {
-  const [i, setI] = useState(0), [answers, setAnswers] = useState<Record<number, number>>({});
+  const [n, setN] = useState(0), [i, setI] = useState(0), [answers, setAnswers] = useState<Record<string, number>>({});
+  const lesson = LESSONS[n], key = `${n}.${i}`;
   const sample = useLab((s) => s.frame?.sample), wind = useLab((s) => s.inputs.wind);
-  const step = LESSON.steps[i], given = answers[i], right = given === step.question.answer;
+  const step = lesson.steps[i], given = answers[key], right = given === step.question.answer;
   return (
     <>
-      <p className="soft">Lección 1 · {LESSON.title} · paso {i + 1} de {LESSON.steps.length}</p>
+      <label className="choose" htmlFor="leccion">Lección
+        <select id="leccion" value={n} onChange={(e) => { setN(+e.target.value); setI(0); }}>{LESSONS.map((l, k) => <option key={l.title} value={k}>{k + 1}. {l.title}</option>)}</select>
+      </label>
+      <p className="soft">Paso {i + 1} de {lesson.steps.length}</p>
       <h2>{step.title}</h2>
       {step.text.map((t) => <p key={t}>{t}</p>)}
       {step.equation && <><div className="equation" dangerouslySetInnerHTML={{ __html: step.equation.math }} /><p className="help">{step.equation.symbols}</p></>}
@@ -18,14 +22,15 @@ export function LessonPanel() {
       <fieldset className="question">
         <legend>{step.question.text}</legend>
         {step.question.options.map((o, k) => (
-          <label key={o}><input type="radio" name={`p${i}`} checked={given === k} onChange={() => setAnswers({ ...answers, [i]: k })} />{o}</label>
+          <label key={o}><input type="radio" name={key} checked={given === k} onChange={() => setAnswers({ ...answers, [key]: k })} />{o}</label>
         ))}
       </fieldset>
       {given !== undefined && <p className={`answer ${right ? 'ok' : ''}`} role="status"><b>{right ? 'Correcto.' : 'No es eso.'}</b> {right ? step.question.why : 'Vuelve a mirar los valores mientras cambias el viento y prueba otra respuesta.'}</p>}
       <div className="toggles steps">
         <button className="toggle" disabled={i === 0} onClick={() => setI(i - 1)}>Anterior</button>
-        {i < LESSON.steps.length - 1
+        {i < lesson.steps.length - 1
           ? <button className="toggle" onClick={() => setI(i + 1)}>Siguiente</button>
+          : n < LESSONS.length - 1 ? <button className="toggle" onClick={() => { setN(n + 1); setI(0); }}>Lección siguiente</button>
           : <button className="toggle" onClick={() => useLab.setState({ panel: 'ensayos' })}>Ir a los ensayos</button>}
       </div>
     </>

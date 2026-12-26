@@ -56,9 +56,11 @@ unos 30° el resultado es orientativo.
 
 ## Dinámica y control
 
-- Tren de potencia rígido: J·dω/dt = Q_aero − N·Q_gen, con J = 43,7·10⁶ kg·m² referida al eje lento.
+- Dos masas, rotor y generador, unidas por un eje con la rigidez y el amortiguamiento de NREL. Frecuencia propia de
+  torsión: 2,2 Hz, comprobada en las pruebas. Palas y torre rígidas hasta la fase 8.
+- Parada, la transmisión no gira hacia atrás.
 - Runge-Kutta 4 con paso de 20 ms. Con la mitad de paso, el pico de velocidad cambia menos del 0,1 %.
-- Balance comprobado: energía captada = energía al generador + variación de energía de giro.
+- Balance comprobado: energía captada = generador + pérdidas de la multiplicadora + amortiguamiento + energía almacenada.
 - Par: ley de NREL por tramos (conexión a 670 rpm, par óptimo k·ω², transición y potencia constante), con filtro de la
   velocidad y límite de variación de 15 kN·m/s.
 - Paso: PI de ganancia programada de NREL, sin acumulación en los topes, con velocidad máxima de 8°/s. Accionamiento ideal.
@@ -66,10 +68,33 @@ unos 30° el resultado es orientativo.
   entorno de desarrollo para contrastar el ángulo de programación de ganancia (6,30°).
 - Protecciones, supuestas: velocidad superior al 120 % de la nominal o viento medio (filtro de 10 s) superior a 25 m/s.
   Las palas van a bandera y el generador se desconecta.
-- Generador: par ideal con rendimiento constante del 94,4 %. Se sustituirá en la fase 3.
 
-En régimen permanente, entre 5 y 25 m/s, potencia y velocidad quedan a menos del 5 % de las obtenidas con la tabla de
-ROSCO, y el paso a menos de 0,5°.
+En régimen permanente, entre 5 y 25 m/s, la velocidad y la potencia en el eje quedan a menos del 5 % de las obtenidas con
+la tabla de ROSCO, y el paso a menos de 0,5°. La potencia eléctrica queda a menos del 5 % desde 8 m/s. Entre 5 y 7 m/s
+puede ser hasta un 15 % menor que la de NREL, porque NREL supone un rendimiento constante y aquí baja a carga parcial.
+
+## Multiplicadora: pérdidas
+
+2 % del par transmitido más un rozamiento equivalente al 0,5 % de la potencia nominal, según la tesis de A. Petersson
+(Chalmers, 2005) para una máquina de 2 MW. NREL define su ley de par para una multiplicadora ideal: el control descuenta
+estas pérdidas, de modo que el rotor ve el mismo par que en la referencia.
+
+## Generador
+
+DFIG de 6 polos a 50 Hz. Se resuelve en cada instante el circuito equivalente por fase, con el estátor unido a una red de
+tensión y frecuencia fijas y sin reactiva en el estátor.
+
+- **Supuesto:** NREL no publica tipo ni parámetros. Impedancias por unidad típicas (dispersión 0,15 + 0,15,
+  magnetización 4), 950 V y relación de espiras 0,4.
+- **Ajustado:** resistencias de 0,0116 por unidad, cerca del valor típico de 0,01, para que el rendimiento total a
+  potencia nominal sea el 94,4 % de NREL. No es, por tanto, una predicción.
+- **Pérdidas:** ventilación, cobre, hierro (constante mientras está conectado) y convertidor (caída de los
+  semiconductores más resistencia). El balance cierra por debajo de 1 mW.
+- **No se representa:** transitorios electromagnéticos, saturación, armónicos, temperatura ni huecos de tensión.
+- Muy cerca del arranque las pérdidas fijas pueden superar a la potencia generada: la entrega neta es negativa.
+
+El campo dibujado en el frente del generador es el reparto senoidal ideal de seis polos, girando a 1.000 rpm. Su
+velocidad y sentido salen del modelo; la longitud de las flechas es relativa.
 
 ## Movimiento en pantalla
 

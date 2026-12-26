@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { PARTS } from '../src/content/parts';
 
 type Lab = {
-  scene: import('three').Scene; camera: import('three').Camera; motion: { azimuth: number };
+  scene: import('three').Scene; camera: import('three').Camera; motion: { azimuth: number; twist: number };
   store: { getState: () => Record<string, unknown> & { set: (p: object) => void } };
   live: { frame: { sample: import('../src/engine/simulation').Sample; sections: import('../src/engine/aero').Section[][] } | null };
 };
@@ -72,7 +72,7 @@ test('el generador gira 97 veces más rápido que el rotor', async ({ page }) =>
   const turn = () => page.evaluate(() => {
     let a = 0, b = 0;
     window.__lab.scene.traverse((o) => { if (o.userData.part === 'buje') a = o.parent!.parent!.rotation.x; if (o.userData.part === 'rotor-generador') b = o.parent!.parent!.rotation.x; });
-    return [a, b];
+    return [a - window.__lab.motion.twist, b]; // el eje lento se retuerce unas décimas de grado entre rotor y multiplicadora
   });
   const [a0, b0] = await turn(); await page.waitForTimeout(700); const [a1, b1] = await turn();
   expect(a1).toBeGreaterThan(a0);
@@ -134,7 +134,7 @@ test('en un móvil no se desborda y se llega a las fichas', async ({ page }) => 
 
 test('cambiar el viento llega hasta la potencia, la curva y las fuerzas dibujadas', async ({ page }) => {
   const before = await sample(page);
-  expect(before.electricPower / 1e6).toBeCloseTo(1.73, 1);
+  expect(before.electricPower / 1e6).toBeCloseTo(1.67, 1);
   await page.locator('#tiempo').selectOption('5');
   await page.locator('#viento').fill('16');
   await expect(page.getByTestId('estado')).toContainText('Potencia nominal', { timeout: 40000 });
@@ -174,7 +174,10 @@ test('la lección aplica condiciones y corrige las respuestas', async ({ page })
   await expect(page.locator('.answer')).toContainText('No es eso');
   await page.getByLabel('Por 8').check();
   await expect(page.locator('.answer')).toContainText('Correcto');
-  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Siguiente' }).click();
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Siguiente', exact: true }).click();
+  await page.getByRole('button', { name: 'Lección siguiente' }).click();
+  await expect(page.locator('.lab h2')).toHaveText('Cambiar par por velocidad');
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Siguiente', exact: true }).click();
   await page.getByRole('button', { name: 'Ir a los ensayos' }).click();
   await expect(page.getByRole('button', { name: 'Ejecutar ensayo' })).toBeVisible();
 });
@@ -192,6 +195,19 @@ test('un ensayo compara dos casos y exporta los datos', async ({ page }) => {
 test('la sección de pala muestra el ángulo de ataque calculado', async ({ page }) => {
   await panel(page, 'Pala');
   await pause(page);
-  const attack = await page.evaluate(() => (window.__lab.live.frame!.sections[0][12].attack * 180) / Math.PI);
-  await expect(page.getByTestId('ataque')).toHaveText(`${attack.toFixed(1).replace('.', ',')}°`);
+  const attack = () => page.evaluate(() => (window.__lab.live.frame!.sections[0][12].attack * 180) / Math.PI);
+  await expect.poll(async () => (await page.getByTestId('ataque').textContent()) === `${(await attack()).toFixed(1).replace('.', ',')}°`).toBe(true);
+});
+
+test('el panel de energía cuadra y el campo gira a la velocidad de sincronismo', async ({ page }) => {
+  await panel(page, 'Energía');
+  await page.getByRole('button', { name: 'Generador', exact: true }).click();
+  await expect(page.getByTestId('deslizamiento')).toContainText('más despacio');
+  const s = await sample(page), g = s.generator, l = g.losses;
+  expect(Math.abs(g.mechanical - g.gridPower - l.windage - l.statorCopper - l.rotorCopper - l.iron - l.converter)).toBeLessThan(1);
+  expect(await page.evaluate(() => { let v = false; window.__lab.scene.traverse((o) => { if (o.userData.field) v = o.visible; }); return v; })).toBe(true);
+  await page.locator('#tiempo').selectOption('5');
+  await page.locator('#viento').fill('14');
+  await expect(page.getByTestId('deslizamiento')).toContainText('más rápido', { timeout: 40000 });
+  await expect(page.getByTestId('red')).toHaveText(/^(4,9|5,0)/, { timeout: 40000 });
 });

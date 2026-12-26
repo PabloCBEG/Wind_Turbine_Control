@@ -13,14 +13,16 @@ export function* runScenario(s: Scenario): Generator<number, Sample[]> {
   return out;
 }
 
-export interface Summary { wind: number; windPower: number; rpm: number; pitch: number; electricPower: number; cp: number | null; thrust: number; peakRpm: number; tripped: boolean }
+export interface Summary { wind: number; windPower: number; rpm: number; pitch: number; electricPower: number; generatorRpm: number; losses: number; cp: number | null; thrust: number; peakRpm: number; tripped: boolean }
 /** Medias de los últimos 10 s, cuando el transitorio ya ha pasado, y velocidad máxima de todo el ensayo. */
 export function summarize(run: Sample[]): Summary {
   const end = run.filter((s) => s.time > DURATION - 10), mean = (f: (s: Sample) => number) => end.reduce((t, s) => t + f(s), 0) / end.length;
   const windPower = mean((s) => s.windPower);
   return {
     wind: mean((s) => s.wind), windPower, rpm: mean((s) => s.omega) * (30 / Math.PI), pitch: mean((s) => s.pitch) * (180 / Math.PI),
-    electricPower: mean((s) => s.electricPower), cp: windPower > 0 ? mean((s) => s.rotorPower) / windPower : null, thrust: mean((s) => s.thrust),
+    electricPower: mean((s) => s.electricPower), generatorRpm: mean((s) => s.generatorSpeed) * (30 / Math.PI),
+    losses: mean((s) => s.gearboxLoss + (s.generator.connected ? s.generator.mechanical - s.generator.gridPower : 0)),
+    cp: windPower > 0 ? mean((s) => s.rotorPower) / windPower : null, thrust: mean((s) => s.thrust),
     peakRpm: Math.max(...run.map((s) => s.omega)) * (30 / Math.PI), tripped: run.some((s) => s.trip),
   };
 }
@@ -28,9 +30,11 @@ export function summarize(run: Sample[]): Summary {
 const n = (v: number | null, d = 4) => (v === null ? '' : v.toFixed(d));
 /** CSV con punto decimal y coma como separador; las unidades van en la cabecera. */
 export function toCsv(runs: { name: string; samples: Sample[] }[]): string {
-  const head = 'escenario,tiempo_s,viento_m_s,velocidad_rotor_rpm,paso_grados,potencia_viento_W,potencia_rotor_W,potencia_electrica_W,Cp,TSR,par_rotor_N_m,par_generador_N_m,empuje_N,estado';
+  const head = 'escenario,tiempo_s,viento_m_s,velocidad_rotor_rpm,paso_grados,potencia_viento_W,potencia_rotor_W,potencia_electrica_W,Cp,TSR,par_rotor_N_m,par_generador_N_m,empuje_N,velocidad_generador_rpm,par_eje_lento_N_m,torsion_eje_grados,perdidas_multiplicadora_W,deslizamiento,potencia_estator_W,potencia_rotor_generador_W,corriente_estator_A,corriente_rotor_A,estado';
   return [head, ...runs.flatMap((r) => r.samples.map((s) => [
     `"${r.name}"`, n(s.time, 2), n(s.wind, 3), n(s.omega * (30 / Math.PI)), n(s.pitch * (180 / Math.PI)), n(s.windPower, 0), n(s.rotorPower, 0),
-    n(s.electricPower, 0), n(s.cp), n(s.tsr), n(s.torque, 0), n(s.generatorTorque, 1), n(s.thrust, 0), s.status,
+    n(s.electricPower, 0), n(s.cp), n(s.tsr), n(s.torque, 0), n(s.generatorTorque, 1), n(s.thrust, 0),
+    n(s.generatorSpeed * (30 / Math.PI), 2), n(s.shaftTorque, 0), n(s.twist * (180 / Math.PI)), n(s.gearboxLoss, 0), n(s.generator.slip), n(s.generator.statorPower, 0),
+    n(s.generator.rotorPower, 0), n(s.generator.statorCurrent, 1), n(s.generator.rotorCurrent, 1), s.status,
   ].join(',')))].join('\r\n') + '\r\n';
 }

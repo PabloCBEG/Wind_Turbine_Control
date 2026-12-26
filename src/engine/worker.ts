@@ -31,7 +31,7 @@ function start(inputs = {}) {
 onmessage = async ({ data: m }: MessageEvent<Request>) => {
   switch (m.type) {
     case 'inputs': if (sim) sim.set(m.patch); else start(m.patch); if (!running) publish(); break;
-    case 'clock': running = m.running; scale = m.scale; break;
+    case 'clock': running = m.running; scale = m.scale; if (!running) publish(); break; // al pausar, números y escena muestran el mismo instante
     case 'gust': if (sim && sim.time >= gustEnd) { sim.gust(); gustEnd = sim.time + GUST_TIME; } break;
     case 'rearm': sim?.rearm(); break;
     case 'restart': start(sim?.inputs); break;

@@ -3,9 +3,9 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { drivetrainAngles, meshExternal } from '../engine/kinematics';
 import { DEG, GEARBOX, NREL, highSpeedOffset, towerSections } from '../model/turbine';
-import { live, useLab } from '../ui/lab';
+import { live, sinceFrame, useLab } from '../ui/lab';
 import { useStore } from '../ui/store';
-import { BladeForces, WindProfile } from './Vectors';
+import { BladeForces, FieldWave, WindProfile } from './Vectors';
 import { bladeGeometry } from './geometry/blade';
 import { polar } from './geometry/gears';
 import * as M from './geometry/machinery';
@@ -18,7 +18,7 @@ const { X } = M;
 const THIRDS = [0, 1, 2].map((i) => (i * 2 * Math.PI) / 3);
 
 /** Posición calculada por el motor. Entre dos estados se avanza con la velocidad calculada, sin añadir movimiento propio. */
-export const motion = { azimuth: 0, pitch: 0 };
+export const motion = { azimuth: 0, pitch: 0, twist: 0 };
 
 function Rotor() {
   const turning = useRef<(THREE.Group | null)[]>([]);
@@ -109,6 +109,7 @@ function Drivetrain({ rotor, s1, s2, wheel, fast }: { rotor: Ref; s1: StageRefs;
       <Exploded by={[7, 0, 0]} position={[X.generator, h, 0]}>
         <Piece part="estator" geometry={g.stator} finish="chapa" /><Piece part="estator" geometry={g.statorW} finish="cobre" />
       </Exploded>
+      <group position={[X.generator - 1.2, h, 0]}><FieldWave /></group>
       <Exploded by={[10.2, 0, 0]} position={[X.generator, h, 0]}>
         <group ref={spin(3)}><Piece part="rotor-generador" geometry={g.rotor} finish="chapa" /><Piece part="rotor-generador" geometry={g.rotorW} finish="cobre" /></group>
       </Exploded>
@@ -194,13 +195,13 @@ export function Turbine() {
   const normal = useMemo(() => new THREE.Vector3(), []);
 
   useFrame(() => {
-    const { inputs, running, timeScale } = useLab.getState(), yawAngle = -inputs.yaw * DEG;
+    const yawAngle = -useLab.getState().inputs.yaw * DEG;
     if (live.frame) {
-      const { sample, pending } = live.frame, since = running ? Math.min(0.25, (performance.now() - live.stamp) / 1000) * timeScale : 0;
-      motion.azimuth = sample.azimuth + sample.omega * (pending + since);
-      motion.pitch = sample.pitch;
+      const { sample } = live.frame;
+      motion.azimuth = sample.azimuth + sample.omega * sinceFrame();
+      motion.pitch = sample.pitch; motion.twist = sample.twist;
     }
-    const a = drivetrainAngles(motion.azimuth);
+    const a = drivetrainAngles(motion.azimuth - motion.twist);
     rotor.current!.rotation.x = shaft.current!.rotation.x = motion.azimuth;
     const stage = (r: StageRefs, v: typeof a.stage1, g: typeof GEARBOX.stage1 | typeof GEARBOX.stage2) => {
       r.carrier.current!.rotation.x = v.carrier;

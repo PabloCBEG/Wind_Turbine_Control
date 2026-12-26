@@ -16,9 +16,11 @@ const ROWS: [string, (s: Summary) => string][] = [
   ['Potencia entregada', (s) => power(s.electricPower)],
   ['Cp', (s) => (s.cp === null ? '—' : nf(s.cp, 3))],
   ['Velocidad del rotor', (s) => `${nf(s.rpm, 2)} rpm`],
+  ['Velocidad del generador', (s) => `${nf(s.generatorRpm)} rpm`],
+  ['Pérdidas de eje a red', (s) => power(s.losses)],
   ['Paso de pala', (s) => `${nf(s.pitch, 1)}°`],
   ['Empuje', (s) => `${nf(s.thrust / 1e3)} kN`],
-  ['Velocidad máxima', (s) => `${nf(s.peakRpm, 2)} rpm`],
+  ['Velocidad máxima del rotor', (s) => `${nf(s.peakRpm, 2)} rpm`],
   ['Parada de protección', (s) => (s.tripped ? 'sí' : 'no')],
 ];
 interface Result { id: string; names: string[]; runs: Sample[][] }
@@ -47,9 +49,9 @@ export function Experiments() {
   };
   return (
     <>
-      <div className="segmented wide" role="group" aria-label="Ensayo">
-        {EXPERIMENTS.map((x) => <button key={x.id} aria-pressed={x.id === id} disabled={progress !== null} onClick={() => { setId(x.id); change(); }}>{x.name}</button>)}
-      </div>
+      <label className="choose" htmlFor="ensayo">Ensayo
+        <select id="ensayo" value={id} disabled={progress !== null} onChange={(x) => { setId(x.target.value); change(); }}>{EXPERIMENTS.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+      </label>
       <p>{e.question}</p>
       {e.parameters.map((q) => <Slider key={q.id} {...q} id={`ensayo-${q.id}`} value={p[q.id]} disabled={progress !== null} onChange={(v) => { setValues({ ...values, [`${id}.${q.id}`]: v }); change(); }} />)}
       <button className="toggle primary" disabled={progress !== null} onClick={() => void run()}>{progress === null ? 'Ejecutar ensayo' : `Calculando, ${nf(progress * 100)} %`}</button>

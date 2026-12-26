@@ -5,7 +5,7 @@ import { DEFAULTS, type Inputs, type Sample } from '../engine/simulation';
 import EngineWorker from '../engine/worker?worker&inline';
 import { LIMITS } from '../model/turbine';
 
-export type Panel = 'medidas' | 'pala' | 'curva' | 'leccion' | 'ensayos';
+export type Panel = 'medidas' | 'pala' | 'energia' | 'curva' | 'leccion' | 'ensayos';
 interface Lab {
   inputs: Inputs; running: boolean; timeScale: number; panel: Panel | null;
   /** Último estado del motor, refrescado unas 10 veces por segundo para los números de pantalla. */
@@ -16,6 +16,13 @@ export const HISTORY = 60; // s
 
 /** Estado a ritmo de fotograma; se lee en el bucle de dibujo sin pasar por React. */
 export const live = { frame: null as Frame | null, stamp: 0, history: [] as Sample[] };
+
+/** Segundos simulados desde el último estado recibido: solo sirven para dibujar entre dos estados. */
+export function sinceFrame() {
+  const { running, timeScale } = useLab.getState();
+  return live.frame ? live.frame.pending + (running ? Math.min(0.25, (performance.now() - live.stamp) / 1000) * timeScale : 0) : 0;
+}
+export const simTime = () => (live.frame ? live.frame.sample.time + sinceFrame() : 0);
 
 export const useLab = create<Lab>(() => ({ inputs: DEFAULTS, running: true, timeScale: 1, panel: innerWidth > 900 ? 'medidas' : null, frame: null, curve: null }));
 

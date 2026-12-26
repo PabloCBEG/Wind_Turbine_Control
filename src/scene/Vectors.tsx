@@ -2,14 +2,15 @@ import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { stationRadius } from '../engine/aero';
-import { hubHeight, NREL } from '../model/turbine';
-import { live, useLab } from '../ui/lab';
+import { synchronousSpeed } from '../engine/generator';
+import { GENERATOR, hubHeight, NREL } from '../model/turbine';
+import { live, simTime, useLab } from '../ui/lab';
 import { useStore } from '../ui/store';
 import { Label } from './Guides';
 
 /** Escalas del dibujo: metros en pantalla por unidad física. Se indican en la leyenda. */
 export const SCALE = { force: 1 / 500, wind: 1 } as const;
-export const COLORS = { normal: '#257de0', tangential: '#f47230', wind: '#00806b' } as const;
+export const COLORS = { normal: '#257de0', tangential: '#f47230', wind: '#00806b', north: '#d6402f', south: '#257de0' } as const;
 
 /** Flecha unitaria a lo largo de +Y formada por dos mallas instanciadas: el astil se estira y la punta conserva su forma. */
 function useArrows(count: number, color: string, radius: number) {
@@ -71,4 +72,26 @@ export function WindProfile() {
       {show && <Label position={[UPWIND, hubHeight + NREL.tipRadius + 10, 0]} text="Viento" />}
     </group>
   );
+}
+
+const POINTS = 48, GAP_RADIUS = 0.42, FLUX = 0.24;
+/**
+ * Campo magnético del entrehierro, dibujado en el frente del generador. La red impone su valor y su velocidad:
+ * reparto senoidal de seis polos que gira a la velocidad de sincronismo, en el sentido del eje rápido.
+ */
+export function FieldWave() {
+  const visible = useStore((s) => s.vectors && s.explode < 0.02 && s.view.name === 'generador');
+  const connected = useLab((s) => !!s.frame?.sample.generator.connected), show = visible && connected;
+  const out = useArrows(POINTS, COLORS.north, 0.006), into = useArrows(POINTS, COLORS.south, 0.006);
+  useFrame(() => {
+    if (!show || !live.frame) return;
+    const angle = -synchronousSpeed * simTime();
+    for (let i = 0; i < POINTS; i++) {
+      const a = (i / POINTS) * 2 * Math.PI, b = Math.cos((GENERATOR.poles / 2) * (a - angle)), y = Math.cos(a), z = Math.sin(a), l = Math.abs(b) * FLUX;
+      out.place(i, 0, GAP_RADIUS * y, GAP_RADIUS * z, 0, b > 0 ? l * y : 0, b > 0 ? l * z : 0);
+      into.place(i, 0, (GAP_RADIUS + l) * y, (GAP_RADIUS + l) * z, 0, b < 0 ? -l * y : 0, b < 0 ? -l * z : 0);
+    }
+    out.commit(); into.commit();
+  });
+  return <group visible={show} userData={{ field: true }}><primitive object={out.shaft} /><primitive object={out.head} /><primitive object={into.shaft} /><primitive object={into.head} /></group>;
 }

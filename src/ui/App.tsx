@@ -5,6 +5,7 @@ import { Controls } from './Controls';
 import { useLab, type Panel } from './lab';
 import { BladeSection } from './panels/BladeSection';
 import { Curve } from './panels/Curve';
+import { EnergyPanel } from './panels/Energy';
 import { Experiments } from './panels/Experiments';
 import { LessonPanel } from './panels/LessonPanel';
 import { Measures } from './panels/Measures';
@@ -34,7 +35,7 @@ function Header() {
 }
 
 const PANELS: [Panel, string, () => ReactNode][] = [
-  ['medidas', 'Medidas', Measures], ['pala', 'Pala', BladeSection], ['curva', 'Curva', Curve], ['leccion', 'Lección', LessonPanel], ['ensayos', 'Ensayos', Experiments],
+  ['medidas', 'Medidas', Measures], ['pala', 'Pala', BladeSection], ['energia', 'Energía', EnergyPanel], ['curva', 'Curva', Curve], ['leccion', 'Lección', LessonPanel], ['ensayos', 'Ensayos', Experiments],
 ];
 
 /** Zona derecha: la ficha de la pieza elegida o uno de los paneles del laboratorio. */

@@ -1,6 +1,6 @@
 import { BETZ } from '../../engine/aero';
 import type { Sample } from '../../engine/simulation';
-import { DEG, NREL, RPM } from '../../model/turbine';
+import { DEG, RPM } from '../../model/turbine';
 import { nf, power } from '../format';
 import { command, HISTORY, live, useLab } from '../lab';
 import { BLUE, Plot } from '../Plot';
@@ -26,14 +26,14 @@ export function Measures() {
   const flow: [string, number, string][] = [
     ['Viento que cruza el rotor', s.windPower, ''],
     ['Captada por el rotor', s.rotorPower, s.cp === null ? '' : `Cp ${nf(s.cp, 3)}`],
-    ['Entregada', s.electricPower, `rendimiento supuesto ${nf(NREL.generatorEfficiency * 100, 1)} %`],
+    ['Entregada', s.electricPower, s.rotorPower > 0 ? 'descontadas las pérdidas; detalle en Energía' : ''],
   ];
   const values: [string, string, string?][] = [
     ['Velocidad del rotor', `${nf(s.omega / RPM, 2)} rpm`, 'rotor-rpm'],
-    ['Velocidad del generador', `${nf((s.omega / RPM) * NREL.gearRatio)} rpm`, 'gen-rpm'],
+    ['Velocidad del generador', `${nf(s.generatorSpeed / RPM)} rpm`, 'gen-rpm'],
     ['Paso de pala', `${nf(s.pitch / DEG, 1)}°`],
     ['Velocidad específica (TSR)', s.tsr === null ? '—' : nf(s.tsr, 2)],
-    ['Par en el rotor', `${nf(s.torque / 1e6, 2)} MN·m`],
+    ['Par del viento en el rotor', `${nf(s.torque / 1e6, 2)} MN·m`],
     ['Par del generador', `${nf(s.generatorTorque / 1e3, 1)} kN·m`],
     ['Empuje sobre el rotor', `${nf(s.thrust / 1e3)} kN`],
     ['Flexión en la raíz de una pala', `${nf(s.bending / 1e6, 2)} MN·m`],

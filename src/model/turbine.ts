@@ -37,8 +37,29 @@ export const gearboxRatio =
 /** Distancia entre el eje principal y el eje rápido. */
 export const highSpeedOffset = ((GEARBOX.stage3.wheel + GEARBOX.stage3.pinion) / 2) * GEARBOX.stage3.module;
 
-/** DFIG: elección de este proyecto; NREL no fija el tipo de generador. */
-export const GENERATOR = { poles: 6, gridFrequency: 50, statorSlots: 72, rotorSlots: 54 } as const;
+/**
+ * Pérdidas de la multiplicadora: 2 % del par transmitido más un rozamiento del 0,5 % de la potencia nominal.
+ * Coeficientes de A. Petersson, «Analysis, Modeling and Control of Doubly-Fed Induction Generators for Wind Turbines»
+ * (Chalmers, 2005), que los da como razonables para una multiplicadora de 2 MW.
+ */
+export const GEARBOX_LOSS = { mesh: 0.02, friction: 0.005 } as const;
+
+/**
+ * DFIG: elección de este proyecto; NREL no fija el tipo de generador ni sus parámetros. Impedancias por unidad (base 5 MVA y
+ * tensión de estátor), típicas de la misma tesis. Las resistencias se ajustan cerca de su valor típico de 0,01 para que el
+ * rendimiento total a potencia nominal sea el 94,4 % de NREL.
+ */
+export const GENERATOR = {
+  poles: 6, gridFrequency: 50, statorSlots: 72, rotorSlots: 54,
+  ratedApparent: 5e6, statorVoltage: 950, // V entre fases
+  statorResistance: 0.01158, rotorResistance: 0.01158, statorLeakage: 0.15, rotorLeakage: 0.15, magnetizing: 4, ironResistance: 200,
+  /** Espiras del estátor entre espiras del rotor. */
+  turnsRatio: 0.4,
+  /** Ventilación y rozamiento propios, fracción de la potencia nominal a velocidad síncrona. */
+  windage: 0.004,
+  /** Caída equivalente de los semiconductores, V, y resistencia de una válvula de 1 A, Ω. */
+  valveDrop: 3.88, valveResistance: 1.76,
+} as const;
 export const synchronousRpm = (60 * GENERATOR.gridFrequency) / (GENERATOR.poles / 2);
 
 /**

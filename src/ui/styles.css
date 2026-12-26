@@ -47,6 +47,7 @@ i { flex: none; width: 10px; height: 10px; border-radius: 2px; }
 .side { grid-area: 2 / 3; z-index: 2; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px 0; min-height: 0; pointer-events: none; }
 .side > * { pointer-events: auto; }
 .side nav { flex: none; display: flex; justify-content: space-between; padding: 3px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.side nav button { padding: 7px 6px; font-size: 14px; }
 .card { position: relative; min-height: 0; padding: 16px 18px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; scrollbar-width: thin; }
 .card .system { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--soft); }
 .card h2 { font-size: 21px; line-height: 1.2; font-weight: 600; margin: 4px 0 8px; }
@@ -65,6 +66,10 @@ i { flex: none; width: 10px; height: 10px; border-radius: 2px; }
 .flow div { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: #e6ebed; }
 .flow i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: #257de0; } .flow small { grid-column: 1 / -1; font-size: 13px; color: var(--soft); }
 .values { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; } .values dd { font-variant-numeric: tabular-nums; }
+.fall { display: grid; gap: 5px; } .fall button { display: grid; grid-template-columns: 1fr auto; width: 100%; padding: 3px 4px; text-align: left; border-radius: 5px; font-variant-numeric: tabular-nums; }
+.fall button:hover { background: var(--press); } .fall b { font-weight: 500; } .fall .total b, .fall .total span { font-weight: 600; }
+.fall div { grid-column: 1 / -1; position: relative; height: 9px; background: #eef2f4; border-radius: 2px; } .fall i { position: absolute; height: 100%; min-width: 2px; }
+.choose { display: grid; gap: 4px; font-weight: 500; } .choose select { width: 100%; padding: 7px 8px; font-weight: 400; }
 .plot { margin: 0; } .plot figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; font-variant-numeric: tabular-nums; }
 .plot b { font-weight: 500; }
 .key { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; color: var(--soft); } .key li { display: flex; align-items: center; gap: 6px; } .key i { width: 12px; height: 4px; }

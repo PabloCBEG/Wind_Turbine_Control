@@ -1,15 +1,20 @@
 /**
- * Dinámica del rotor con tren de potencia rígido: J·dω/dt = Q_aero − N·Q_gen.
+ * Dinámica del rotor y de la transmisión: dos masas unidas por un eje flexible.
+ *   J_r·dω_r/dt = Q_aero − Q_eje        J_g·dω_g/dt = Q_eje − pérdidas − N·Q_gen        Q_eje = K·θ + D·(ω_r − ω_g)
+ * con ω_g, la velocidad del generador, referida al eje lento.
  * El control actúa una vez por paso y el movimiento se integra con Runge-Kutta 4 de paso fijo.
  * Módulo puro y reproducible: el mismo estado y las mismas entradas dan siempre el mismo resultado. Unidades SI.
  */
 import { CONTROL, DEG, NREL, PROTECTION, WIND } from '../model/turbine';
 import { bladeLoads, coefficients, rotorLoads, windPower, type Section, type Wind } from './aero';
+import { compensated, DAMPING, gearboxLoss, resisting, STIFFNESS } from './drivetrain';
+import { generator, type GeneratorState } from './generator';
 import { controlStep, generatorTorque, integralFor, type ControllerState } from './control';
 
 /** Paso de integración, s. */
 export const STEP = 0.02;
-const N = NREL.gearRatio, J = NREL.drivetrainInertia, ETA = NREL.generatorEfficiency;
+const GENERATOR_INERTIA = NREL.generatorInertia;
+const ROTOR_INERTIA = NREL.drivetrainInertia - GENERATOR_INERTIA * NREL.gearRatio ** 2;
 
 export interface Inputs {
   /** Viento pedido a la altura del buje, m/s. El viento real se acerca a él a 1 m/s cada segundo. */
@@ -19,8 +24,10 @@ export interface Inputs {
   autoPitch: boolean;
   /** Paso pedido a mano, °. Solo actúa con autoPitch = false. */
   pitch: number;
+  /** Cambios de diseño, solo para ensayos: relación de la multiplicadora y factores de inercia del rotor y de resistencia. */
+  gearRatio: number; rotorInertia: number; resistance: number;
 }
-export const DEFAULTS: Inputs = { wind: 8, shear: 0.2, density: 1.225, yaw: 0, autoPitch: true, pitch: 0 };
+export const DEFAULTS: Inputs = { wind: 8, shear: 0.2, density: 1.225, yaw: 0, autoPitch: true, pitch: 0, gearRatio: NREL.gearRatio, rotorInertia: 1, resistance: 1 };
 
 export type Trip = 'sobrevelocidad' | 'viento';
 export type Status = 'sin-produccion' | 'parcial' | 'nominal' | 'parada';
@@ -36,22 +43,29 @@ export const gustSpeed = (speed: number, t: number) => (t < 0 || t > GUST_TIME ?
 
 export interface Sample {
   time: number; wind: number; omega: number; azimuth: number; pitch: number;
-  torque: number; thrust: number; generatorTorque: number; bending: number;
-  windPower: number; rotorPower: number; electricPower: number;
+  /** Velocidad del generador, rad/s en el eje rápido. */
+  generatorSpeed: number;
+  /** Par aerodinámico, par en el eje lento y torsión de este, rad. */
+  torque: number; shaftTorque: number; twist: number;
+  thrust: number; generatorTorque: number; bending: number;
+  windPower: number; rotorPower: number; gearboxLoss: number;
+  /** Potencia entregada a la red, ya descontadas todas las pérdidas. */
+  electricPower: number;
+  generator: GeneratorState;
   /** null cuando no hay viento con el que comparar. */
   cp: number | null; tsr: number | null;
   status: Status; trip: Trip | null;
 }
-export interface Energy { aero: number; generator: number; kinetic: number }
+export interface Energy { aero: number; generator: number; gearbox: number; damping: number; stored: number }
 
 const toWind = (i: Inputs, speed = i.wind): Wind => ({ speed: Math.max(0, speed), shear: i.shear, density: i.density });
 
 /** Punto estacionario del control automático para unas condiciones, resuelto directamente (sin integrar en el tiempo). */
 export function steadyState(inputs: Inputs): { omega: number; pitch: number } {
-  const wind = toWind(inputs), yaw = inputs.yaw * DEG, rated = CONTROL.ratedSpeed / N;
+  const wind = toWind(inputs), yaw = inputs.yaw * DEG, N = inputs.gearRatio, rated = CONTROL.ratedSpeed / N;
   const manual = inputs.autoPitch ? 0 : inputs.pitch * DEG;
   if (wind.speed < 0.5) return { omega: 0, pitch: manual };
-  const excess = (omega: number, pitch: number) => coefficients(wind, omega, pitch, yaw).torque - N * generatorTorque(omega * N);
+  const excess = (omega: number, pitch: number) => coefficients(wind, omega, pitch, yaw).torque - resisting(generatorTorque(omega * N), N);
   const root = (f: (x: number) => number, lo: number, hi: number) => { // f decreciente
     for (let i = 0; i < 26; i++) { const m = (lo + hi) / 2; if (f(m) > 0) lo = m; else hi = m; }
     return (lo + hi) / 2;
@@ -72,32 +86,43 @@ export function steadyState(inputs: Inputs): { omega: number; pitch: number } {
 export function powerPoint(inputs: Inputs) {
   const s = steadyState(inputs);
   const c = s.omega > 0 ? coefficients(toWind(inputs), s.omega, s.pitch, inputs.yaw * DEG) : { power: 0, thrust: 0, cp: 0 };
-  const electric = ETA * N * generatorTorque(s.omega * N) * s.omega;
-  return { wind: inputs.wind, ...s, electric, thrust: c.thrust, cp: c.cp, available: windPower(toWind(inputs)) };
+  const N = inputs.gearRatio, g = generator(compensated(generatorTorque(s.omega * N), N), s.omega * N, inputs.resistance);
+  return { wind: inputs.wind, ...s, electric: g.gridPower, slip: g.slip, thrust: c.thrust, cp: c.cp, available: windPower(toWind(inputs)) };
 }
+
+type State = [rotor: number, generator: number, twist: number, azimuth: number];
 
 export class Simulation {
   inputs: Inputs;
-  time = 0; omega = 0; azimuth = 0; trip: Trip | null = null;
+  /** `omega`: rotor. `omegaGen`: generador, referido al eje lento. */
+  time = 0; omega = 0; omegaGen = 0; twist = 0; azimuth = 0; trip: Trip | null = null;
   controller: ControllerState = { filteredSpeed: 0, integral: 0, torque: 0, pitch: 0 };
-  /** Energía acumulada desde el inicio, J. `kinetic` es la variación de energía de giro. */
-  energy: Energy = { aero: 0, generator: 0, kinetic: 0 };
-  private gustStart = -Infinity; private windAverage: number; private meanWind: number; private omega0: number;
+  /** Energía acumulada desde el inicio, J. `stored` es la variación de energía de giro y de torsión del eje. */
+  energy: Energy = { aero: 0, generator: 0, gearbox: 0, damping: 0, stored: 0 };
+  private gustStart = -Infinity; private windAverage: number; private meanWind: number; private stored0: number;
 
   constructor(inputs: Partial<Inputs> = {}) {
     this.inputs = { ...DEFAULTS, ...inputs };
-    const s = steadyState(this.inputs);
-    this.omega = this.omega0 = s.omega;
+    const s = steadyState(this.inputs), speed = s.omega * this.inputs.gearRatio, law = generatorTorque(speed);
+    this.omega = this.omegaGen = s.omega;
+    this.twist = s.omega > 0 ? resisting(law, this.inputs.gearRatio) / STIFFNESS : 0;
+    this.stored0 = this.stored;
     this.meanWind = this.inputs.wind;
     this.windAverage = Math.min(this.inputs.wind, WIND.cutOut);
-    const speed = s.omega * N;
-    this.controller = { filteredSpeed: speed, integral: integralFor(s.pitch), torque: generatorTorque(speed), pitch: s.pitch };
+    this.controller = { filteredSpeed: speed, integral: integralFor(s.pitch), torque: law, pitch: s.pitch };
   }
+
+  private get rotorInertia() { return ROTOR_INERTIA * this.inputs.rotorInertia; }
+  private get generatorInertia() { return GENERATOR_INERTIA * this.inputs.gearRatio ** 2; }
+  private get stored() { return 0.5 * (this.rotorInertia * this.omega ** 2 + this.generatorInertia * this.omegaGen ** 2 + STIFFNESS * this.twist ** 2); }
+  /** Velocidad del eje rápido, rad/s. Es la que mide el control. */
+  get generatorSpeed() { return this.omegaGen * this.inputs.gearRatio; }
+  private get generatorTorque() { return compensated(this.controller.torque, this.inputs.gearRatio); }
 
   set(patch: Partial<Inputs>) { this.inputs = { ...this.inputs, ...patch }; }
   gust() { if (this.time - this.gustStart > GUST_TIME) this.gustStart = this.time; }
   /** Tras una parada solo se puede rearmar con el viento medio por debajo del de parada y el rotor lento. */
-  get canRearm() { return !!this.trip && this.windAverage < WIND.cutOut && this.omega * N < CONTROL.cutInSpeed; }
+  get canRearm() { return !!this.trip && this.windAverage < WIND.cutOut && this.generatorSpeed < CONTROL.cutInSpeed; }
   rearm() { if (!this.canRearm) return; this.trip = null; this.controller.integral = integralFor(this.controller.pitch); }
 
   private meanAt(t: number) {
@@ -112,26 +137,32 @@ export class Simulation {
     const yaw = this.inputs.yaw * DEG;
     this.windAverage += (this.windAt(this.time) - this.windAverage) * (1 - Math.exp(-dt / PROTECTION.windAverage));
     if (!this.trip) {
-      if (this.omega * N > PROTECTION.overspeed * CONTROL.ratedSpeed) this.trip = 'sobrevelocidad';
+      if (this.generatorSpeed > PROTECTION.overspeed * CONTROL.ratedSpeed) this.trip = 'sobrevelocidad';
       else if (this.windAverage > WIND.cutOut) this.trip = 'viento';
     }
     const mode = this.trip ? { auto: false as const, target: CONTROL.maxPitch }
       : this.inputs.autoPitch ? { auto: true as const } : { auto: false as const, target: this.inputs.pitch * DEG };
-    this.controller = controlStep(this.controller, this.omega * N, mode, !this.trip, dt);
+    this.controller = controlStep(this.controller, this.generatorSpeed, mode, !this.trip, dt);
 
-    const { pitch } = this.controller, Qg = this.controller.torque * N, { omega: w, azimuth: a, time: t } = this;
-    const aero = (omega: number, azimuth: number, time: number) => rotorLoads(this.wind(time), Math.max(0, omega), pitch, yaw, azimuth).torque;
-    // Un generador no puede arrancar el rotor hacia atrás: parado, el par neto negativo no lo mueve.
-    const accel = (omega: number, q: number) => (omega <= 0 && q < Qg ? 0 : (q - Qg) / J);
-    const q1 = aero(w, a, t), k1 = accel(w, q1);
-    const w2 = w + (dt / 2) * k1, q2 = aero(w2, a + (dt / 2) * w, t + dt / 2), k2 = accel(w2, q2);
-    const w3 = w + (dt / 2) * k2, q3 = aero(w3, a + (dt / 2) * w2, t + dt / 2), k3 = accel(w3, q3);
-    const w4 = w + dt * k3, q4 = aero(w4, a + dt * w3, t + dt), k4 = accel(w4, q4);
-    this.omega = Math.max(0, w + (dt / 6) * (k1 + 2 * k2 + 2 * k3 + k4));
-    this.azimuth = a + (dt / 6) * (w + 2 * w2 + 2 * w3 + w4);
-    this.energy.aero += (dt / 6) * (q1 * w + 2 * q2 * w2 + 2 * q3 * w3 + q4 * w4);
-    this.energy.generator += Qg * (this.azimuth - a);
-    this.energy.kinetic = 0.5 * J * (this.omega ** 2 - this.omega0 ** 2);
+    const { pitch } = this.controller, Qg = this.generatorTorque * this.inputs.gearRatio, t = this.time;
+    const Jr = this.rotorInertia, Jg = this.generatorInertia, e = this.energy;
+    // Derivadas del estado y potencias instantáneas de cada término del balance de energía.
+    const rates = ([wr, wg, twist, azimuth]: State, time: number) => {
+      const aero = rotorLoads(this.wind(time), Math.max(0, wr), pitch, yaw, azimuth).torque;
+      const shaft = STIFFNESS * twist + DAMPING * (wr - wg), loss = gearboxLoss(shaft, wg);
+      let accel = (shaft - loss - Qg) / Jg;
+      if (wg <= 0 && accel < 0) accel = 0; // parada, la transmisión no gira hacia atrás
+      return { d: [(aero - shaft) / Jr, accel, wr - wg, wr] as State, p: [aero * wr, Qg * wg, loss * wg, DAMPING * (wr - wg) ** 2] };
+    };
+    const x: State = [this.omega, this.omegaGen, this.twist, this.azimuth];
+    const at = (k: State, h: number) => x.map((v, i) => v + h * k[i]) as State;
+    const k1 = rates(x, t), k2 = rates(at(k1.d, dt / 2), t + dt / 2), k3 = rates(at(k2.d, dt / 2), t + dt / 2), k4 = rates(at(k3.d, dt), t + dt);
+    const sum = (a: number, b: number, c: number, d: number) => (dt / 6) * (a + 2 * b + 2 * c + d);
+    const y = x.map((v, i) => v + sum(k1.d[i], k2.d[i], k3.d[i], k4.d[i])) as State;
+    [this.omega, this.omegaGen, this.twist, this.azimuth] = y;
+    this.omegaGen = Math.max(0, this.omegaGen);
+    const [aero, gen, gear, damp] = k1.p.map((_, i) => sum(k1.p[i], k2.p[i], k3.p[i], k4.p[i]));
+    e.aero += aero; e.generator += gen; e.gearbox += gear; e.damping += damp; e.stored = this.stored - this.stored0;
     this.meanWind = this.meanAt(t + dt);
     this.time = t + dt;
   }
@@ -139,14 +170,17 @@ export class Simulation {
   run(seconds: number, dt = STEP) { for (let i = Math.round(seconds / dt); i > 0; i--) this.step(dt); }
 
   sample(): Sample {
-    const w = this.wind(this.time), { pitch, torque } = this.controller;
-    const l = rotorLoads(w, this.omega, pitch, this.inputs.yaw * DEG, this.azimuth), available = windPower(w);
-    const mechanical = torque * N * this.omega, moving = w.speed > 0.5;
-    const status: Status = this.trip ? 'parada' : mechanical <= 1e3 ? 'sin-produccion' : mechanical > 0.98 * CONTROL.ratedMechanicalPower ? 'nominal' : 'parcial';
+    const w = this.wind(this.time), { pitch } = this.controller, torque = this.generatorTorque, speed = this.generatorSpeed;
+    const l = rotorLoads(w, Math.max(0, this.omega), pitch, this.inputs.yaw * DEG, this.azimuth), available = windPower(w);
+    const g = generator(torque, speed, this.inputs.resistance), moving = w.speed > 0.5;
+    const shaftTorque = STIFFNESS * this.twist + DAMPING * (this.omega - this.omegaGen);
+    const status: Status = this.trip ? 'parada' : !g.connected ? 'sin-produccion' : g.gridPower > 0.98 * CONTROL.ratedPower ? 'nominal' : 'parcial';
     return {
       time: this.time, wind: w.speed, omega: this.omega, azimuth: this.azimuth, pitch,
-      torque: l.torque, thrust: l.thrust, generatorTorque: torque, bending: l.blades[0].bending,
-      windPower: available, rotorPower: l.torque * this.omega, electricPower: ETA * mechanical,
+      generatorSpeed: speed, torque: l.torque, shaftTorque, twist: this.twist,
+      thrust: l.thrust, generatorTorque: torque, bending: l.blades[0].bending,
+      windPower: available, rotorPower: l.torque * this.omega, gearboxLoss: gearboxLoss(shaftTorque, this.omegaGen) * this.omegaGen,
+      electricPower: g.gridPower, generator: g,
       cp: moving ? (l.torque * this.omega) / available : null, tsr: moving ? (this.omega * NREL.tipRadius) / w.speed : null,
       status, trip: this.trip,
     };

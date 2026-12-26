@@ -27,4 +27,39 @@ export const EXPERIMENTS: Experiment[] = [
       { name: `B: paso fijo de ${pitch}°`, start: { wind }, change: { autoPitch: false, pitch } },
     ],
   },
+  {
+    id: 'relacion', name: 'Cambiar la multiplicadora',
+    question: 'Si la multiplicadora eleva más la velocidad, ¿gira más rápido el generador o más despacio el rotor? A usa la relación 97:1; B, la que elijas, con el mismo control.',
+    parameters: [
+      { id: 'wind', label: 'Viento', min: 5, max: 16, step: 0.5, initial: 9, unit: 'm/s', digits: 1 },
+      { id: 'ratio', label: 'Relación en B', min: 80, max: 130, step: 1, initial: 115, unit: ': 1', digits: 0 },
+    ],
+    scenarios: ({ wind, ratio }) => [
+      { name: 'A: 97:1', start: { wind }, change: {} }, { name: `B: ${ratio}:1`, start: { wind, gearRatio: ratio }, change: {} },
+    ],
+  },
+  {
+    id: 'resistencia', name: 'Resistencia del generador',
+    question: '¿Cuánta potencia se pierde si los devanados del generador tienen más resistencia, por ejemplo por usar menos cobre o trabajar más calientes?',
+    parameters: [
+      { id: 'wind', label: 'Viento', min: 5, max: 16, step: 0.5, initial: 12, unit: 'm/s', digits: 1 },
+      { id: 'factor', label: 'Resistencia en B', min: 1, max: 5, step: 0.5, initial: 3, unit: 'veces', digits: 1 },
+    ],
+    scenarios: ({ wind, factor }) => [
+      { name: 'A: original', start: { wind }, change: {} }, { name: `B: ${nf(factor, 1)} veces`, start: { wind, resistance: factor }, change: {} },
+    ],
+  },
+  {
+    id: 'inercia', name: 'Inercia del rotor',
+    question: `¿Conviene un rotor más pesado? En los dos casos el viento sube a los ${CHANGE_AT} s, 1 m/s cada segundo. Compara cuánto tarda cada uno y qué velocidad máxima alcanza.`,
+    parameters: [
+      { id: 'from', label: 'Viento inicial', min: 5, max: 12, step: 0.5, initial: 7, unit: 'm/s', digits: 1 },
+      { id: 'to', label: 'Viento final', min: 8, max: 20, step: 0.5, initial: 14, unit: 'm/s', digits: 1 },
+      { id: 'factor', label: 'Inercia en B', min: 0.5, max: 3, step: 0.5, initial: 2, unit: 'veces', digits: 1 },
+    ],
+    scenarios: ({ from, to, factor }) => [
+      { name: 'A: original', start: { wind: from }, change: { wind: to } },
+      { name: `B: ${nf(factor, 1)} veces`, start: { wind: from, rotorInertia: factor }, change: { wind: to } },
+    ],
+  },
 ];
