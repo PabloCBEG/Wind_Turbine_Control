@@ -1,6 +1,7 @@
 import { DEG } from '../../model/turbine';
 import { nf, power } from '../format';
 import { useLab } from '../lab';
+import { idleReason } from '../Status';
 import { useStore, type View } from '../store';
 
 const C = { flow: '#257de0', loss: '#f47230', stored: '#7d8f97', rotor: '#00b894' };
@@ -9,7 +10,7 @@ export function EnergyPanel() {
   const s = useLab((l) => l.frame?.sample);
   if (!s) return <p>Arrancando el cálculo…</p>;
   const g = s.generator, l = g.losses, go = (v: View) => useStore.getState().goTo(v);
-  if (!g.connected) return <p>El generador está desconectado: no hay energía que repartir. {s.trip ? 'La protección ha parado la turbina.' : 'Sube el viento para que el rotor alcance 6,9 rpm.'}</p>;
+  if (!g.connected) return <p>El generador está desconectado: no hay energía que repartir. {idleReason(s)}</p>;
   // Lo que no llega al generador ni se pierde está acelerando el rotor o retorciendo el eje.
   const stored = s.rotorPower - s.gearboxLoss - g.mechanical;
   const losses: [string, number, View][] = [

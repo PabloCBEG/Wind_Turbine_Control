@@ -9,6 +9,8 @@ export interface Scenario {
   start: Partial<Inputs>;
   /** Cambio aplicado en el instante `CHANGE_AT`. */
   change: Partial<Inputs>;
+  /** Duración, s, si no basta con la habitual. */
+  duration?: number;
 }
 /** Instante del cambio y duración de los ensayos, s. */
 export const CHANGE_AT = 10;

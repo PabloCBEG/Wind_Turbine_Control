@@ -1,4 +1,5 @@
 /** Lecciones guiadas. Las condiciones se aplican al simulador; ninguna respuesta se muestra antes de probar. */
+import { NREL_TUNING } from '../engine/control';
 import type { Inputs, Sample } from '../engine/simulation';
 import { DEG, GENERATOR, NREL, POWER_ELECTRONICS, RPM, synchronousRpm } from '../model/turbine';
 import { nf, power } from '../ui/format';
@@ -16,7 +17,7 @@ export interface Step {
 
 const m = (body: string) => `<math display="block">${body}</math>`;
 const half = '<mfrac><mn>1</mn><mn>2</mn></mfrac>', cp = '<msub><mi>C</mi><mi>p</mi></msub>', cube = '<msup><mi>v</mi><mn>3</mn></msup>';
-const auto = (speed: number) => ({ wind: speed, autoPitch: true, yaw: 0, reactive: 0 });
+const auto = (speed: number) => ({ wind: speed, autoPitch: true, yaw: 0, reactive: 0, direction: 0, autoYaw: true, order: 'marcha' as const, ...NREL_TUNING });
 
 export interface Lesson { title: string; steps: Step[] }
 
@@ -248,4 +249,71 @@ const grid: Lesson = {
   ],
 };
 
-export const LESSONS: Lesson[] = [wind, generator, grid];
+const error = (s: Sample) => s.heading - s.direction;
+const control: Lesson = {
+  title: 'El control de la turbina',
+  steps: [
+    {
+      title: 'Medir, comparar y corregir',
+      text: [
+        'Cuando sobra viento, el controlador mantiene el rotor en 12,1 rpm. Mide la velocidad, calcula la diferencia con la deseada, que se llama error, y gira las palas para reducirla.',
+        'La corrección tiene dos partes. La proporcional responde al error de ahora. La integral suma los errores pasados, así que conserva una corrección aunque el error ya sea cero.',
+      ],
+      equation: {
+        math: m('<mi>β</mi><mo>=</mo><mi>G</mi><mo>(</mo><mi>β</mi><mo>)</mo><mo>[</mo><msub><mi>K</mi><mi>p</mi></msub><mi>e</mi><mo>+</mo><msub><mi>K</mi><mi>i</mi></msub><mo>∫</mo><mi>e</mi><mspace width=".2em"/><mi>d</mi><mi>t</mi><mo>]</mo>'),
+        symbols: 'β: paso de pala (rad). e: error de velocidad del generador (rad/s). Kp y Ki: ganancias. G: factor que baja con el paso, porque con las palas más giradas cada grado tiene más efecto.',
+      },
+      conditions: [{ label: '13 m/s', inputs: auto(13) }, { label: '18 m/s', inputs: auto(18) }],
+      readings: (s) => [['Velocidad del rotor', `${nf(s.omega / RPM, 2)} rpm`], ['Error', `${nf(s.omega / RPM - NREL.ratedRotorSpeed, 2)} rpm`], ['Paso de pala', `${nf(s.pitch / DEG, 1)}°`]],
+      question: {
+        text: 'Con 18 m/s y ya estable, el error es casi cero pero las palas siguen giradas. ¿Qué las mantiene así?',
+        options: ['La parte proporcional', 'La parte integral', 'El viento, que las empuja'], answer: 1,
+        why: 'Con error cero la parte proporcional vale cero. La integral guarda la corrección acumulada mientras hubo error.',
+      },
+    },
+    {
+      title: 'Un mal ajuste',
+      text: [
+        'Más ganancia no siempre es mejor. Si la parte integral pesa demasiado, el controlador sigue corrigiendo cuando ya no hace falta, se pasa y tiene que volver.',
+        'Elige un ajuste, lanza una ráfaga con el botón de abajo y sigue la velocidad en el panel Control.',
+      ],
+      prompt: 'Con 16 m/s, multiplica Ki por', conditions: [{ label: '1', inputs: auto(16) }, { label: '8', inputs: { ...auto(16), ki: 8 } }],
+      readings: (s) => [['Velocidad del rotor', `${nf(s.omega / RPM, 2)} rpm`], ['Paso de pala', `${nf(s.pitch / DEG, 1)}°`], ['Potencia generada', power(s.electricPower)]],
+      question: {
+        text: 'Después de la ráfaga, ¿qué hace la velocidad con la integral multiplicada por 8?',
+        options: ['Se estabiliza antes', 'No cambia nada', 'Oscila mucho más tiempo'], answer: 2,
+        why: 'El sistema queda poco amortiguado. Cada oscilación mueve las palas y retuerce el eje, y la fatiga acorta la vida de la turbina.',
+      },
+    },
+    {
+      title: 'Mirar al viento',
+      text: [
+        'La veleta mide la dirección del viento y unos motores giran la góndola, que pesa cientos de toneladas, a 0,3° por segundo.',
+        'El control promedia el error y solo mueve la góndola si pasa de 8°. Tras el cambio, espera un par de minutos simulados.',
+      ],
+      prompt: 'Con 8 m/s, gira el viento a', conditions: [{ label: '0°', inputs: auto(8) }, { label: '5°', inputs: { ...auto(8), direction: 5 } }, { label: '25°', inputs: { ...auto(8), direction: 25 } }],
+      readings: (s) => [['Dirección del viento', `${nf(s.direction, 1)}°`], ['Góndola', `${nf(s.heading, 1)}°`], ['Error', `${nf(error(s), 1)}°`], ['Potencia generada', power(s.electricPower)]],
+      question: {
+        text: 'Desde 0°, con un cambio de 5° la góndola no se mueve. ¿Por qué se diseña así?',
+        options: ['La veleta no mide ángulos pequeños', 'Se pierde poca potencia y se evita desgastar los motores', 'Los motores no tienen fuerza suficiente'], answer: 1,
+        why: 'Un error de 5° apenas cuesta potencia. Si la góndola siguiera cada cambio del viento, motores y engranajes se gastarían enseguida.',
+      },
+    },
+    {
+      title: 'Dos maneras de parar',
+      text: [
+        'En una parada normal las palas giran despacio hasta ponerse de canto al viento, y el generador se descarga antes de desconectarse.',
+        'En una emergencia el generador se desconecta al instante, las palas giran a 8° por segundo y además actúa el freno mecánico. Después hay que volver a arrancar a propósito.',
+      ],
+      prompt: 'Con 12 m/s, ordena', conditions: [{ label: 'Marcha', inputs: auto(12) }, { label: 'Parada normal', inputs: { ...auto(12), order: 'paro' } }, { label: 'Emergencia', inputs: { ...auto(12), order: 'emergencia' } }],
+      readings: (s) => [['Velocidad del rotor', `${nf(s.omega / RPM, 2)} rpm`], ['Paso de pala', `${nf(s.pitch / DEG, 1)}°`], ['Par en el eje lento', `${nf(s.shaftTorque / 1e6, 2)} MN·m`], ['Freno mecánico', s.brakeTorque > 0 ? 'aplicado' : 'suelto']],
+      question: {
+        text: 'Tras una emergencia, ¿por qué la turbina no arranca sola?',
+        options: ['Porque alguien debe comprobar antes que es seguro', 'Porque se queda sin energía', 'Porque las palas no pueden volver atrás'], answer: 0,
+        why: 'La protección queda enclavada: hace falta una orden expresa. Así nadie se encuentra la máquina en marcha mientras busca la avería.',
+      },
+    },
+  ],
+};
+
+export const LESSONS: Lesson[] = [wind, generator, grid, control];

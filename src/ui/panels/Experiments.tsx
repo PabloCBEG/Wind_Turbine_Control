@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { EXPERIMENTS } from '../../content/experiments';
+import { EXPERIMENTS, type Row } from '../../content/experiments';
 import { summarize, toCsv, type Summary } from '../../engine/experiment';
-import { DURATION } from '../../engine/protocol';
 import type { Sample } from '../../engine/simulation';
 import { RPM } from '../../model/turbine';
 import { nf, power } from '../format';
@@ -10,21 +9,24 @@ import { BLUE, ORANGE, Plot } from '../Plot';
 import { canSave, saveText } from '../save';
 import { Slider } from '../Slider';
 
-const ROWS: [string, (s: Summary) => string][] = [
-  ['Viento', (s) => `${nf(s.wind, 1)} m/s`],
-  ['Potencia del viento', (s) => power(s.windPower)],
-  ['Potencia generada', (s) => power(s.electricPower)],
-  ['Cp', (s) => (s.cp === null ? '—' : nf(s.cp, 3))],
-  ['Velocidad del rotor', (s) => `${nf(s.rpm, 2)} rpm`],
-  ['Velocidad del generador', (s) => `${nf(s.generatorRpm)} rpm`],
-  ['Pérdidas de eje a bornes', (s) => power(s.losses)],
-  ['Potencia reactiva', (s) => `${nf(s.reactive / 1e6, 2)} Mvar`],
-  ['Corriente del estátor', (s) => `${nf(s.statorCurrent)} A`],
-  ['Corriente del rotor', (s) => `${nf(s.rotorCurrent)} A`],
-  ['Paso de pala', (s) => `${nf(s.pitch, 1)}°`],
-  ['Empuje', (s) => `${nf(s.thrust / 1e3)} kN`],
-  ['Velocidad máxima del rotor', (s) => `${nf(s.peakRpm, 2)} rpm`],
-  ['Parada de protección', (s) => (s.tripped ? 'sí' : 'no')],
+const ROWS: [Row, string, (s: Summary) => string][] = [
+  ['wind', 'Viento', (s) => `${nf(s.wind, 1)} m/s`],
+  ['windPower', 'Potencia del viento', (s) => power(s.windPower)],
+  ['electricPower', 'Potencia generada', (s) => power(s.electricPower)],
+  ['cp', 'Cp', (s) => (s.cp === null ? '—' : nf(s.cp, 3))],
+  ['rpm', 'Velocidad del rotor', (s) => `${nf(s.rpm, 2)} rpm`],
+  ['generatorRpm', 'Velocidad del generador', (s) => `${nf(s.generatorRpm)} rpm`],
+  ['losses', 'Pérdidas de eje a bornes', (s) => power(s.losses)],
+  ['reactive', 'Potencia reactiva', (s) => `${nf(s.reactive / 1e6, 2)} Mvar`],
+  ['statorCurrent', 'Corriente del estátor', (s) => `${nf(s.statorCurrent)} A`],
+  ['rotorCurrent', 'Corriente del rotor', (s) => `${nf(s.rotorCurrent)} A`],
+  ['pitch', 'Paso de pala', (s) => `${nf(s.pitch, 1)}°`],
+  ['thrust', 'Empuje', (s) => `${nf(s.thrust / 1e3)} kN`],
+  ['peakRpm', 'Velocidad máxima del rotor', (s) => `${nf(s.peakRpm, 2)} rpm`],
+  ['tripped', 'Parada de protección', (s) => (s.tripped ? 'sí' : 'no')],
+  ['overshoot', 'Sobrepaso de velocidad', (s) => `${nf(s.overshoot, 1)} %`],
+  ['settling', 'Tiempo hasta estabilizarse a ±1 %', (s) => (s.settling === null ? 'no se estabiliza' : `${nf(s.settling)} s`)],
+  ['peakShaft', 'Par máximo en el eje lento', (s) => `${nf(s.peakShaft / 1e6, 2)} MN·m`],
 ];
 interface Result { id: string; names: string[]; runs: Sample[][] }
 
@@ -47,8 +49,8 @@ export function Experiments() {
   const sums = result?.runs.map(summarize);
   const plot = (title: string, unit: string, digits: number, f: (s: Sample) => number, max: number) => {
     const all = result!.runs.map((r) => r.map(f));
-    return <Plot key={title} title={title} unit={unit} digits={digits} height={130} x={result!.runs[0].map((s) => s.time)} xUnit="s" xDigits={1} xRange={[0, DURATION]}
-      yRange={[0, Math.max(max, ...all.flat().map((v) => v * 1.05))]} series={all.map((v, i) => ({ name: 'AB'[i], color: [BLUE, ORANGE][i], values: v }))} sync="ensayo" />;
+    return <Plot key={title} title={title} unit={unit} digits={digits} height={130} x={result!.runs[0].map((s) => s.time)} xUnit="s" xDigits={1} xRange={[0, Math.round(result!.runs[0].at(-1)!.time)]}
+      yRange={[Math.min(0, ...all.flat().map((v) => Math.floor(v * 1.05))), Math.max(max, ...all.flat().map((v) => v * 1.05))]} series={all.map((v, i) => ({ name: 'AB'[i], color: [BLUE, ORANGE][i], values: v }))} sync="ensayo" />;
   };
   return (
     <>
@@ -62,12 +64,13 @@ export function Experiments() {
         <>
           <table data-testid="resultados">
             <thead><tr><th>Media de los últimos 10 s</th>{result.names.map((n) => <th key={n}>{n}</th>)}</tr></thead>
-            <tbody>{ROWS.map(([label, f]) => <tr key={label}><td>{label}</td>{sums.map((s, i) => <td key={i}>{f(s)}</td>)}</tr>)}</tbody>
+            <tbody>{ROWS.filter(([k]) => e.rows.includes(k)).map(([, label, f]) => <tr key={label}><td>{label}</td>{sums.map((s, i) => <td key={i}>{f(s)}</td>)}</tr>)}</tbody>
           </table>
           {sums[0].electricPower > 1e3 && <p data-testid="conclusion">La potencia generada en B es <b>{nf(sums[1].electricPower / sums[0].electricPower, 2)} veces</b> la de A. La del viento es {nf(sums[1].windPower / sums[0].windPower, 2)} veces.</p>}
           {plot('Potencia generada', 'MW', 2, (s) => s.electricPower / 1e6, 1)}
           {plot('Velocidad del rotor', 'rpm', 2, (s) => s.omega / RPM, 14)}
           {plot('Paso de pala', '°', 1, (s) => (s.pitch * 180) / Math.PI, 10)}
+          {result.id === 'orientacion' && plot('Error de orientación', '°', 1, (s) => s.heading - s.direction, 5)}
           <p className="help">Eje horizontal: segundos desde el inicio. Los ensayos usan una copia aparte del simulador y no alteran la turbina de la escena.</p>
           <div className="toggles">
             {savable && <button className="toggle" onClick={() => void saveText(`ensayo-${result.id}.csv`, csv()).then(() => setNotice(''), () => setNotice('No se ha guardado el archivo.'))}>Descargar CSV</button>}

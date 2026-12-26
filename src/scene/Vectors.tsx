@@ -1,9 +1,9 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { stationRadius } from '../engine/aero';
 import { synchronousSpeed } from '../engine/generator';
-import { GENERATOR, hubHeight, NREL } from '../model/turbine';
+import { DEG, GENERATOR, hubHeight, NREL } from '../model/turbine';
 import { live, simTime, useLab } from '../ui/lab';
 import { useStore } from '../ui/store';
 import { Label } from './Guides';
@@ -59,15 +59,16 @@ const UPWIND = -45;
 export function WindProfile() {
   const view = useStore((s) => s.view.name), show = useStore((s) => s.vectors && s.explode < 0.02) && (view === 'conjunto' || view === 'rotor');
   const shear = useLab((s) => s.inputs.shear);
+  const turn = useRef<THREE.Group>(null);
   const arrows = useArrows(HEIGHTS.length, COLORS.wind, 0.32);
   useFrame(() => {
     if (!show || !live.frame) return;
-    const speed = live.frame.sample.wind;
+    const speed = live.frame.sample.wind; turn.current!.rotation.y = -live.frame.sample.direction * DEG;
     HEIGHTS.forEach((h, i) => arrows.place(i, UPWIND, h, 0, speed * (h / hubHeight) ** shear * SCALE.wind, 0, 0));
     arrows.commit();
   });
   return (
-    <group visible={show}>
+    <group ref={turn} visible={show} userData={{ wind: true }}>
       <primitive object={arrows.shaft} /><primitive object={arrows.head} />
       {show && <Label position={[UPWIND, hubHeight + NREL.tipRadius + 10, 0]} text="Viento" />}
     </group>

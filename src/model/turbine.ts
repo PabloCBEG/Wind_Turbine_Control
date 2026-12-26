@@ -93,13 +93,25 @@ export const CONTROL = {
 
 /** Viento de arranque, nominal y de parada, m/s. `rate`: variación máxima al cambiar el viento a mano, m/s² (supuesto). */
 export const WIND = { cutIn: 3, rated: 11.4, cutOut: 25, rate: 1 } as const;
-/** Protección: supuestos de este proyecto, NREL no los publica. */
-export const PROTECTION = { overspeed: 1.2, windAverage: 10 } as const;
+/** Protección: supuestos de este proyecto, NREL no los publica. `misalignment`: error medio de orientación, °. */
+export const PROTECTION = { overspeed: 1.2, windAverage: 10, misalignment: 45 } as const;
+
+/**
+ * Orientación. La velocidad, 0,3°/s, es la de NREL; el resto son supuestos: el error se promedia, los motores arrancan al
+ * pasar de `start` y paran al bajar de `stop`. `windRate`: giro máximo del viento al cambiarlo a mano, °/s.
+ */
+export const YAW = { rate: 0.3, average: 10, start: 8, stop: 0.5, windRate: 1 } as const;
+/** Freno del eje rápido: par y tiempo de aplicación del modelo de NREL para OpenFAST. */
+export const BRAKE = { torque: 28116.2, time: 0.6 } as const;
+/** Velocidad de paso en una parada normal, rad/s (supuesto): más suave que la de emergencia. */
+export const STOP_PITCH_RATE = 2 * DEG;
 
 export const LIMITS = {
   wind: { min: 0, max: 30 },
   shear: { min: 0, max: 0.4 },
   pitch: { min: 0, max: 90 },
   yaw: { min: -60, max: 60 },
+  direction: { min: -60, max: 60 },
+  kp: { min: 0, max: 5 }, ki: { min: 0, max: 10 }, kd: { min: 0, max: 0.05 }, torqueGain: { min: 0.5, max: 2 },
   reactive: { min: -2, max: 2 }, // Mvar
 } as const;
