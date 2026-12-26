@@ -26,6 +26,12 @@ test.afterEach(async ({ page }, info) => {
   expect(errors.get(page)).toEqual([]);
 });
 
+/** Espera a que se dibujen tres fotogramas más, tarde lo que tarde el equipo. */
+const redrawn = async (page: Page) => {
+  const frame = () => page.evaluate(() => window.__lab.gl.info.render.frame);
+  const start = await frame(); await expect.poll(frame).toBeGreaterThan(start + 2);
+};
+
 /** Caja envolvente, en metros, de lo que se está dibujando de un componente. */
 const drawn = (page: Page, part: string) => page.evaluate((id) => {
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; let n = 0;
@@ -53,7 +59,7 @@ test('lo dibujado mide lo que dicen los datos de NREL', async ({ page }) => {
   await pause(page);
   await page.getByRole('button', { name: 'Restablecer' }).click(); // vuelve a azimut 0 y sigue girando
   await pause(page);
-  await page.waitForTimeout(400);
+  await redrawn(page);
   const turned = await page.evaluate(() => window.__lab.motion.azimuth % ((2 * Math.PI) / 3));
   const blades = await drawn(page, 'palas'), tower = await drawn(page, 'torre');
   expect(blades.n).toBe(3);
@@ -84,14 +90,16 @@ test('el generador gira 97 veces más rápido que el rotor', async ({ page }) =>
     window.__lab.scene.traverse((o) => { if (o.userData.part === 'buje') a = o.parent!.parent!.rotation.x; if (o.userData.part === 'rotor-generador') b = o.parent!.parent!.rotation.x; });
     return [a - window.__lab.motion.twist, b]; // el eje lento se retuerce unas décimas de grado entre rotor y multiplicadora
   });
-  const [a0, b0] = await turn(); await page.waitForTimeout(700); const [a1, b1] = await turn();
-  expect(a1).toBeGreaterThan(a0);
+  const [a0, b0] = await turn();
+  // Se espera al siguiente fotograma, no un tiempo fijo: sin GPU puede tardar más de un segundo.
+  await expect.poll(async () => (await turn())[0]).toBeGreaterThan(a0);
+  const [a1, b1] = await turn();
   expect((b1 - b0) / (a1 - a0)).toBeCloseTo(-97, 6);
 });
 
 test('despiece, corte, ocultar, paso y orientación actúan sobre la geometría', async ({ page }) => {
   await pause(page);
-  await page.waitForTimeout(200);
+  await redrawn(page);
   const before = await drawn(page, 'cubierta');
   await page.locator('#despiece').fill('100');
   await expect.poll(async () => (await drawn(page, 'cubierta')).lo[1]).toBeGreaterThan(before.lo[1] + 10);
