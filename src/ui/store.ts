@@ -5,6 +5,8 @@ export type View = 'conjunto' | 'rotor' | 'buje' | 'gondola' | 'multiplicadora' 
 
 interface State {
   mode: Mode; selected: string | null; hovered: string | null; hidden: Record<string, boolean>;
+  /** Sala de control en lugar del laboratorio. */
+  room: boolean;
   isolate: boolean; explode: number; section: boolean; translucent: boolean; guides: boolean;
   /** Fuerzas en las palas y perfil del viento. */
   vectors: boolean;
@@ -20,7 +22,7 @@ interface Actions {
 }
 
 const initial: State = {
-  mode: 'ingenieria', selected: null, hovered: null, hidden: {}, isolate: false, explode: 0, section: false,
+  mode: 'ingenieria', selected: null, hovered: null, hidden: {}, room: false, isolate: false, explode: 0, section: false,
   translucent: true, guides: true, vectors: true, view: { name: 'conjunto', n: 0 },
 };
 

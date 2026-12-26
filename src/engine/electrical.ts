@@ -130,7 +130,8 @@ export class Electrical {
     return torque;
   }
 
-  private open() {
+  /** Pérdida de la red: el interruptor abre al momento y la corriente se corta. */
+  open() {
     this.breaker = 'abierto'; this.syncError = null; this.idle = 0; this.dc = 1; this.ig = this.xdc = 0;
     this.sd = this.sq = this.rd = this.rq = 0;
   }

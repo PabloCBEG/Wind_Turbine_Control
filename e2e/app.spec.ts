@@ -56,6 +56,8 @@ test('lo dibujado mide lo que dicen los datos de NREL', async ({ page }) => {
   await page.waitForTimeout(400);
   const turned = await page.evaluate(() => window.__lab.motion.azimuth % ((2 * Math.PI) / 3));
   const blades = await drawn(page, 'palas'), tower = await drawn(page, 'torre');
+  expect(blades.n).toBe(3);
+  expect(await page.evaluate(() => { let bad = 0; window.__lab.scene.traverse((o) => { if (!o.matrixWorld.elements.every(Number.isFinite)) bad++; }); return bad; })).toBe(0);
   // Pala más alta: la conicidad (2,5° a barlovento) y la inclinación (5°) se restan arriba; abajo alejan la punta de la torre.
   const tilt = (5 * Math.PI) / 180, cone = (2.5 * Math.PI) / 180;
   const tip = Math.max(...[0, 1, 2].map((i) => 90 + 63 * (Math.sin(tilt) * Math.sin(cone) + Math.cos(tilt) * Math.cos(cone) * Math.cos(turned + (i * 2 * Math.PI) / 3))));
@@ -196,6 +198,9 @@ test('la lección aplica condiciones y corrige las respuestas', async ({ page })
   await page.getByRole('button', { name: 'Lección siguiente' }).click();
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Siguiente', exact: true }).click();
   await expect(page.locator('.lab h2')).toHaveText('Dos maneras de parar');
+  await page.getByRole('button', { name: 'Lección siguiente' }).click();
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Siguiente', exact: true }).click();
+  await expect(page.locator('.lab h2')).toHaveText('Cuando desaparece la red');
   await page.getByRole('button', { name: 'Ir a los ensayos' }).click();
   await expect(page.getByRole('button', { name: 'Ejecutar ensayo' })).toBeVisible();
 });
@@ -269,4 +274,33 @@ test('el ajuste del controlador llega al motor y se puede deshacer', async ({ pa
   await expect.poll(async () => Math.abs((await sample(page)).omega * (30 / Math.PI) - 12.1), { timeout: 40000 }).toBeGreaterThan(0.6);
   await page.getByRole('button', { name: 'Volver a los valores de NREL' }).click();
   await expect(page.locator('#ki')).toHaveValue('1');
+});
+
+test('la sala de control avisa, registra y deja diagnosticar una avería oculta', async ({ page }) => {
+  await page.getByRole('button', { name: 'Sala de control' }).click();
+  await expect(page.getByTestId('avisos')).toHaveText('Ninguno.');
+  await expect(page.getByTestId('sala-potencia')).toContainText('MW');
+  await page.getByRole('button', { name: 'Pérdida de la red' }).click();
+  await expect(page.getByTestId('estado')).toContainText('Se perdió la tensión de la red');
+  await expect(page.getByTestId('registro')).toContainText('Parada. Se perdió la tensión de la red.');
+  await page.getByRole('button', { name: 'Reparar' }).click();
+  await page.getByRole('button', { name: 'Avería oculta' }).click();
+  const real = await page.evaluate(() => window.__lab.lab.getState().inputs.fault);
+  const names = { veleta: 'Veleta desviada', multiplicadora: 'Refrigeración de la multiplicadora', generador: 'Refrigeración del generador', pala: 'Accionamiento de una pala' } as Record<string, string>;
+  const wrong = Object.keys(names).find((f) => f !== real)!;
+  await page.getByRole('button', { name: names[wrong] }).click();
+  await expect(page.getByText('No es esa.')).toBeVisible();
+  await page.getByRole('button', { name: names[real!] }).click();
+  await expect(page.getByText('Correcto: esa era la avería.')).toBeVisible();
+});
+
+test('la turbulencia mueve el viento y la sala cabe en un móvil', async ({ page }) => {
+  await page.locator('#turbulencia').fill('0.16');
+  await page.locator('#tiempo').selectOption('5');
+  const speeds = new Set<string>();
+  await expect.poll(async () => speeds.add((await sample(page)).wind.toFixed(1)).size, { timeout: 40000 }).toBeGreaterThan(4);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.getByRole('button', { name: 'Sala de control' }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expect(page.getByRole('heading', { name: 'Avisos activos' })).toBeVisible();
 });

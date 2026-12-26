@@ -11,7 +11,7 @@ let history: Sample[] = [], timer: ReturnType<typeof setInterval> | undefined;
 
 function publish() {
   if (!sim) return;
-  send({ type: 'frame', frame: { sample: sim.sample(), sections: sim.sections(), history, scope: sim.scope(), canRearm: sim.canRearm, gusting: sim.time < gustEnd, pending } });
+  send({ type: 'frame', frame: { sample: sim.sample(), sections: sim.sections(), history, scope: sim.scope(), log: sim.monitor.log, canRearm: sim.canRearm, gusting: sim.time < gustEnd, pending } });
   history = [];
 }
 function tick() {

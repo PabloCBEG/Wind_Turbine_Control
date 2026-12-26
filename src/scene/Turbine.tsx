@@ -18,11 +18,11 @@ const { X } = M;
 const THIRDS = [0, 1, 2].map((i) => (i * 2 * Math.PI) / 3);
 
 /** Posición calculada por el motor. Entre dos estados se avanza con la velocidad calculada, sin añadir movimiento propio. */
-export const motion = { azimuth: 0, pitch: 0, twist: 0 };
+export const motion = { azimuth: 0, pitches: [0, 0, 0], twist: 0 };
 
 function Rotor() {
   const turning = useRef<(THREE.Group | null)[]>([]);
-  useFrame(() => { for (const g of turning.current) if (g) g.rotation.y = -motion.pitch; });
+  useFrame(() => { turning.current.forEach((g, i) => { if (g) g.rotation.y = -motion.pitches[i >> 1]; }); }); // rodamiento y pala, por parejas
   const blade = useGeometry(bladeGeometry), hub = useGeometry(hubGeometry), bearing = useGeometry(M.pitchBearing);
   const drive = useGeometry(M.pitchDrive), cone = useGeometry(M.spinner);
   return (
@@ -199,7 +199,7 @@ export function Turbine() {
     if (live.frame) {
       const { sample } = live.frame;
       motion.azimuth = sample.azimuth + sample.omega * sinceFrame();
-      motion.pitch = sample.pitch; motion.twist = sample.twist;
+      motion.pitches = sample.pitches; motion.twist = sample.twist;
     }
     const a = drivetrainAngles(motion.azimuth - motion.twist);
     rotor.current!.rotation.x = shaft.current!.rotation.x = motion.azimuth;

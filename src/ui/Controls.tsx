@@ -52,6 +52,7 @@ function Operate() {
         <Slider id="viento" label="Viento" value={i.wind} {...LIMITS.wind} step={0.5} unit="m/s" digits={1} onChange={(wind) => setInputs({ wind })} />
         <Slider id="paso" label="Paso de pala" value={i.autoPitch ? pitch : i.pitch} {...LIMITS.pitch} step={0.5} unit="°" digits={1} disabled={i.autoPitch} onChange={(v) => setInputs({ pitch: v })} />
         <Slider id="direccion" label="Dirección del viento" value={i.direction} {...LIMITS.direction} step={1} unit="°" onChange={(direction) => setInputs({ direction })} />
+        <Slider id="turbulencia" label="Turbulencia" value={i.turbulence} {...LIMITS.turbulence} step={0.01} unit="" text={`${nf(i.turbulence * 100)} %`} onChange={(turbulence) => setInputs({ turbulence })} />
         <Slider id="perfil" label="Viento según altura" value={i.shear} {...LIMITS.shear} step={0.05} unit="" digits={2} onChange={(shear) => setInputs({ shear })} />
       </div>
       <div className="readouts">
@@ -64,7 +65,7 @@ function Operate() {
         <button className="toggle danger" disabled={frame?.sample.trip === 'emergencia'} onClick={() => setInputs({ order: 'emergencia' })}>Parada de emergencia</button>
         <label className="speed" htmlFor="tiempo">Tiempo
           <select id="tiempo" value={timeScale} onChange={(e) => setClock({ timeScale: +e.target.value })}>
-            <option value={5}>5 veces más rápido</option><option value={1}>real</option><option value={0.1}>10 veces más lento</option><option value={0.01}>100 veces más lento</option>
+            <option value={20}>20 veces más rápido</option><option value={5}>5 veces más rápido</option><option value={1}>real</option><option value={0.1}>10 veces más lento</option><option value={0.01}>100 veces más lento</option>
           </select>
         </label>
         <p>Simulados <b>{nf(frame?.sample.time ?? 0)} s</b></p>

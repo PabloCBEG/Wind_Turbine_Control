@@ -34,7 +34,12 @@ en una máquina real serían helicoidales.
 - Al cambiar el viento a mano, el valor real se acerca al pedido a 1 m/s por segundo (supuesto): un salto instantáneo
   en todo el rotor no es realista.
 - Ráfaga: ráfaga extrema de operación de IEC 61400-1, clase I y turbulencia B, de 10,5 s.
-- **No hay turbulencia, sombra de torre ni estelas de otras turbinas.**
+- Turbulencia: componente longitudinal con el espectro de Kaimal y la desviación típica del modelo normal de IEC 61400-1,
+  sintetizada como suma de 80 senos de fase fija que el viento arrastra a su velocidad media (hipótesis de Taylor). Es
+  siempre la misma para un mismo recorrido, así que los ensayos son repetibles. Los remolinos menores que el rotor se
+  atenúan con un filtro simplificado que deja un 61 % de la varianza. Todo el rotor ve la misma fluctuación: no se
+  representa que cada pala corte remolinos distintos, por lo que las cargas a 1 y 3 veces por vuelta quedan por debajo.
+- **No hay sombra de torre ni estelas de otras turbinas.**
 
 ## Aerodinámica
 
@@ -57,7 +62,7 @@ unos 30° el resultado es orientativo.
 ## Dinámica y control
 
 - Dos masas, rotor y generador, unidas por un eje con la rigidez y el amortiguamiento de NREL. Frecuencia propia de
-  torsión: 2,2 Hz, comprobada en las pruebas. Palas y torre rígidas hasta la fase 8.
+  torsión: 2,2 Hz, comprobada en las pruebas. Palas rígidas hasta la fase 8.
 - Parada, la transmisión no gira hacia atrás.
 - Runge-Kutta 4 con paso de 20 ms. Con la mitad de paso, el pico de velocidad cambia menos del 0,1 %.
 - Balance comprobado: energía captada = generador + pérdidas de la multiplicadora + amortiguamiento + energía almacenada.
@@ -73,6 +78,26 @@ unos 30° el resultado es orientativo.
 - Parada normal: palas a bandera a 2°/s (supuesto), con el generador conectado hasta la velocidad mínima.
 - Parada de emergencia: como una protección, más el freno del eje rápido de NREL (28,1 kN·m en 0,6 s), que sigue puesto hasta
   rearmar. El freno se modela como rozamiento seco; no se calcula su temperatura.
+
+## Torre
+
+Primer modo de flexión en la dirección del viento, reducido a una masa y un muelle con la deformada estática de una carga en
+la punta. Rigidez y masa salen de las tablas de NREL; amortiguamiento estructural del 1 %. Resulta una frecuencia de 0,34 Hz,
+que las pruebas comprueban en el tiempo. El rotor ve el viento menos la velocidad de la góndola, lo que amortigua la torre.
+La base es rígida y no se dibuja la flexión.
+
+## Temperaturas, vigilancia y averías
+
+Todo es **supuesto** de este proyecto salvo que se diga otra cosa.
+
+- Dos nodos térmicos, aceite de la multiplicadora y devanados del generador, calentados por las pérdidas calculadas. Se han
+  elegido para dar unos 60 °C y 95 °C a plena carga con 20 °C de ambiente y responder en unos diez minutos. La temperatura no
+  cambia las resistencias ni la viscosidad.
+- Avisos y paradas: aceite 75 y 85 °C; devanados 120 y 140 °C; vibración eficaz de la góndola 0,7 y 1,2 m/s². Aviso de
+  velocidad al 110 %, de orientación a 15° y de producción por debajo del 88 % de la curva en medias de un minuto.
+- La vigilancia recibe solo medidas, nunca la avería provocada.
+- Averías, de una en una: veleta con 25° de más, refrigeración de la multiplicadora o del generador al 15 %, una pala bloqueada
+  y pérdida de la red, que abre el interruptor al instante. No se calculan los transitorios eléctricos de esa apertura.
 
 ## Orientación
 

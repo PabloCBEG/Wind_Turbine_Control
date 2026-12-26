@@ -12,6 +12,7 @@ import { GridPanel } from './panels/Grid';
 import { LessonPanel } from './panels/LessonPanel';
 import { Measures } from './panels/Measures';
 import { PartCard } from './PartCard';
+import { Room } from './Room';
 import { useStore, type View } from './store';
 
 const VIEWS: [View, string][] = [
@@ -21,13 +22,14 @@ const VIEWS: [View, string][] = [
 
 function Header() {
   const mode = useStore((s) => s.mode), view = useStore((s) => s.view.name);
-  const { setMode, goTo } = useStore.getState();
+  const room = useStore((s) => s.room), { setMode, goTo, set } = useStore.getState();
   return (
     <header>
       <h1>Aerogenerador 5 MW</h1>
       <nav aria-label="Vistas">
         {VIEWS.map(([id, name]) => <button key={id} aria-pressed={view === id} onClick={() => goTo(id)}>{name}</button>)}
       </nav>
+      <button className="toggle room-toggle" aria-pressed={room} onClick={() => set({ room: !room, selected: null })}>Sala de control</button>
       <div className="segmented" role="group" aria-label="Modo de visualización">
         <button aria-pressed={mode === 'ingenieria'} onClick={() => setMode('ingenieria')}>Ingeniería</button>
         <button aria-pressed={mode === 'presentacion'} onClick={() => setMode('presentacion')}>Presentación</button>
@@ -55,15 +57,15 @@ function Side() {
 }
 
 export function App() {
-  const mode = useStore((s) => s.mode);
+  const mode = useStore((s) => s.mode), room = useStore((s) => s.room);
   const [catalog, setCatalog] = useState(() => innerWidth > 900);
   return (
-    <div className={`app ${mode}`}>
+    <div className={`app ${mode}${room ? ' in-room' : ''}`}>
       <div className="stage"><Scene /></div>
       <Header />
-      <button className="catalog-toggle" aria-expanded={catalog} onClick={() => setCatalog(!catalog)}>{catalog ? 'Ocultar piezas' : 'Piezas'}</button>
-      {catalog && <Catalog onPick={() => { if (innerWidth <= 900) setCatalog(false); }} />}
-      <Side />
+      {!room && <button className="catalog-toggle" aria-expanded={catalog} onClick={() => setCatalog(!catalog)}>{catalog ? 'Ocultar piezas' : 'Piezas'}</button>}
+      {catalog && !room && <Catalog onPick={() => { if (innerWidth <= 900) setCatalog(false); }} />}
+      {room ? <Room /> : <Side />}
       <Controls />
     </div>
   );
