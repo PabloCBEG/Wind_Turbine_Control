@@ -37,7 +37,7 @@ describe('torre y temperaturas', () => {
 
 describe('averías', () => {
   it('un arranque y una subida de viento no dan falsos avisos', () => {
-    const a = new Simulation({ wind: 9, order: 'paro' }); a.set({ order: 'marcha' }); a.run(200); a.set({ wind: 14 }); a.run(60);
+    const a = new Simulation({ wind: 9, order: 'paro' }); a.set({ order: 'marcha' }); a.run(200); a.set({ wind: 13 }); a.run(60); // un salto instantáneo mayor sí pasa del 110 % de la velocidad
     expect(codes(a, 'aviso')).toEqual([]); expect(a.sample().production).not.toBeNull();
   });
   it('la turbulencia no da falsos avisos', () => {

@@ -86,6 +86,56 @@ la punta. Rigidez y masa salen de las tablas de NREL; amortiguamiento estructura
 que las pruebas comprueban en el tiempo. El rotor ve el viento menos la velocidad de la góndola, lo que amortigua la torre.
 La base es rígida y no se dibuja la flexión.
 
+## Flexión de la pala y tensión en la torre
+
+- Pala como viga de Euler-Bernoulli empotrada en la raíz, con la masa y las rigideces de NREL (`NRELOffshrBsline5MW_Blade.dat`), en
+  60 tramos. La rigidez fuera del plano combina las dos direcciones principales según torsión y paso.
+- Vibración: primer modo fuera del plano de cada pala, con la forma y el amortiguamiento de NREL. Masa y rigidez modales salen de sus
+  tablas: 0,68 Hz en reposo y 0,73 Hz a 12,1 rpm por el efecto centrífugo. Se integra con el resto del sistema y la velocidad de la
+  pala cambia el viento que recibe, lo que amortigua el movimiento.
+- La viga recibe la carga aerodinámica, la inercia de ese modo, el efecto centrífugo y la conicidad. De ahí salen momentos, deformación
+  y el desplazamiento de la punta de las gráficas. La escena dibuja el modo, a escala real; ambos difieren hasta 0,4 m.
+- No incluye peso, flexión en el plano de giro, torsión ni modos superiores. No hay choque de la pala con la torre.
+- Deformación unitaria: momento entre rigidez por medio espesor del perfil. La tensión que muestra la lección supone fibra de vidrio de
+  40 GPa; NREL no publica el laminado, así que es orientativa.
+- Torre: tensión en la base con el momento del muelle equivalente, que incluye su oscilación. No cuenta el peso ni el par del rotor.
+
+## Espectro y fatiga
+
+- Espectro del último minuto, a 10 muestras por segundo y con ventana de Hann. Resolución: 1/60 Hz.
+- Ciclos por el método de la lluvia (ASTM E1049; los que no se cierran cuentan la mitad) y regla de Miner. Carga equivalente a un ciclo
+  por segundo, con exponente 10 en la pala y 4 en el acero de la torre, valores habituales. No corrige el efecto de la carga media.
+- Con un minuto de datos la fatiga depende mucho de los pocos ciclos mayores: sirve para comparar, no para certificar una vida.
+
+## Recorte de empuje
+
+- El paso mínimo sube con el viento medio medido (filtro de 10 s) para que el empuje estacionario no pase de (1 − recorte) veces el máximo.
+  Afecta también a la curva de potencia, a la energía anual y a la producción esperada.
+- El comparador simula 180 s a 9, 12 y 17 m/s con turbulencia del 14 % y pondera el daño con las horas de 7–10,5, 10,5–14 y 14–25 m/s.
+  La energía sale de la curva estacionaria. Todos los recortes usan el mismo viento. A 17 m/s
+  ninguno de los comparados llega a actuar, así que ese caso se calcula una vez.
+
+## Mantenimiento
+
+- Teoría de la renovación con vida de Weibull. Tres estrategias: hasta la avería, cambio a edad fija y vigilancia, que convierte una
+  fracción de las averías en cambios planificados y aprovecha casi toda la vida.
+- Coste de sustituir la multiplicadora: 230.000 €, leído de una gráfica de Carroll, McDonald y McMillan (2016), parques marinos. La vida,
+  el desgaste, los días de parada, la detección y el precio de la energía son **supuestos**; la vida, el desgaste, la edad de cambio y la detección se ajustan en pantalla.
+- No descuenta el dinero en el tiempo ni incluye el coste de vigilar.
+
+## Energía de un año
+
+- Distribución de Weibull integrada sobre la curva de potencia estacionaria, en intervalos de 0,05 m/s y años de 8.766 h.
+- La energía se mide en bornes del generador. Estelas, paradas y cables son un porcentaje que elige el usuario; no se calculan.
+- La curva supone viento constante: sin turbulencia, histéresis al volver de una parada por viento ni cambios de densidad.
+
+## Aprendizaje
+
+- Las soluciones de los ejercicios salen de los mismos parámetros que usa el motor. Se admite un 2 % de diferencia, o un 0,2 % en la disponibilidad.
+- Los retos se comprueban con las muestras del motor, cada 0,1 s simulados, o con un ensayo aparte.
+- El progreso se guarda en `localStorage` o, en claude.ai, en la zona privada de cada persona. Solo se añaden logros, así que unir dos
+  equipos no pierde nada.
+
 ## Temperaturas, vigilancia y averías
 
 Todo es **supuesto** de este proyecto salvo que se diga otra cosa.

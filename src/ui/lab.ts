@@ -1,16 +1,22 @@
 /** Enlace con el motor: entradas del usuario, último estado calculado e historial. No calcula física. */
 import { create } from 'zustand';
+import { SITE, type Site } from '../engine/annual';
+import { UPKEEP, type Upkeep } from '../engine/maintenance';
 import type { CurvePoint, Frame, Reply, Request, Scenario } from '../engine/protocol';
 import { DEFAULTS, type Inputs, type Sample } from '../engine/simulation';
 import EngineWorker from '../engine/worker?worker&inline';
 import { LIMITS } from '../model/turbine';
 
-export type Panel = 'medidas' | 'rotor' | 'energia' | 'red' | 'control' | 'leccion' | 'ensayos';
+export type Panel = 'medidas' | 'rotor' | 'energia' | 'red' | 'control' | 'vida' | 'aprender' | 'ensayos';
 interface Lab {
   inputs: Inputs; running: boolean; timeScale: number; panel: Panel | null;
   /** Último estado del motor, refrescado unas 10 veces por segundo para los números de pantalla. */
   frame: Frame | null;
   curve: CurvePoint[] | null;
+  /** Emplazamiento con el que se calcula la energía de un año. */
+  site: Site;
+  /** Plan de mantenimiento; la producción media sale del emplazamiento. */
+  upkeep: Omit<Upkeep, 'power'>;
 }
 export const HISTORY = 60; // s
 
@@ -27,7 +33,10 @@ export function sinceFrame() {
 }
 export const simTime = () => (live.frame ? live.frame.sample.time + sinceFrame() : 0);
 
-export const useLab = create<Lab>(() => ({ inputs: DEFAULTS, running: true, timeScale: 1, panel: innerWidth > 900 ? 'medidas' : null, frame: null, curve: null }));
+export const useLab = create<Lab>(() => ({ inputs: DEFAULTS, running: true, timeScale: 1, panel: innerWidth > 900 ? 'medidas' : null, frame: null, curve: null, site: SITE, upkeep: UPKEEP }));
+
+/** Avisa de cada tanda de muestras nuevas; lo usan los retos. */
+export const listeners = new Set<(samples: Sample[]) => void>();
 
 const engine = new EngineWorker(), bench = new EngineWorker();
 const ask = (w: Worker, m: Request) => w.postMessage(m);
@@ -42,6 +51,7 @@ engine.onmessage = ({ data }: MessageEvent<Reply>) => {
   if (trend.length > TREND) trend.splice(0, trend.length - TREND);
   const from = h.findIndex((s) => s.time >= data.frame.sample.time - HISTORY);
   if (from > 0) h.splice(0, from);
+  for (const f of listeners) f(data.frame.history);
   if (live.stamp - shown > 95 || !useLab.getState().running) { shown = live.stamp; useLab.setState({ frame: data.frame }); }
 };
 
@@ -51,10 +61,11 @@ bench.onmessage = ({ data }: MessageEvent<Reply>) => { if ('id' in data) jobs.ge
 const clamp = (v: number, l: { min: number; max: number }) => Math.min(l.max, Math.max(l.min, Number.isFinite(v) ? v : 0));
 export function setInputs(patch: Partial<Inputs>) {
   const p = { ...patch };
-  for (const k of ['wind', 'shear', 'pitch', 'yaw', 'direction', 'reactive', 'kp', 'ki', 'kd', 'torqueGain', 'turbulence'] as const) if (p[k] !== undefined) p[k] = clamp(p[k], LIMITS[k]);
+  for (const k of ['wind', 'shear', 'pitch', 'yaw', 'direction', 'reactive', 'kp', 'ki', 'kd', 'torqueGain', 'turbulence', 'shaving'] as const) if (p[k] !== undefined) p[k] = clamp(p[k], LIMITS[k]);
+  const { shear, shaving } = useLab.getState().inputs;
   useLab.setState((s) => ({ inputs: { ...s.inputs, ...p } }));
   ask(engine, { type: 'inputs', patch: p });
-  if (p.shear !== undefined) requestCurve();
+  if ((p.shear ?? shear) !== shear || (p.shaving ?? shaving) !== shaving) requestCurve();
 }
 export function setClock(c: { running?: boolean; timeScale?: number }) {
   useLab.setState(c);
@@ -66,14 +77,20 @@ export const command = (type: 'gust' | 'rearm' | 'restart') => ask(engine, { typ
 /** Arranca; si había saltado una protección, la rearma cuando el motor lo permite. */
 export function startTurbine() { setInputs({ order: 'marcha' }); command('rearm'); }
 
-let curveTimer: ReturnType<typeof setTimeout> | undefined;
+export function runCurve(inputs: Partial<Inputs>): Promise<CurvePoint[]> {
+  const id = ++job;
+  return new Promise((resolve) => {
+    jobs.set(id, (r) => { if (r.type === 'curve') { jobs.delete(id); resolve(r.points); } });
+    ask(bench, { type: 'curve', id, inputs: { ...DEFAULTS, ...inputs } });
+  });
+}
+let latest = 0, curveTimer: ReturnType<typeof setTimeout> | undefined;
 function requestCurve() {
   clearTimeout(curveTimer);
   curveTimer = setTimeout(() => {
-    const id = ++job;
+    const turn = ++latest, { shear, shaving } = useLab.getState().inputs;
     useLab.setState({ curve: null });
-    jobs.set(id, (r) => { jobs.delete(id); if (r.type === 'curve' && ![...jobs.keys()].some((j) => j > id)) useLab.setState({ curve: r.points }); });
-    ask(bench, { type: 'curve', id, inputs: { ...DEFAULTS, shear: useLab.getState().inputs.shear } });
+    void runCurve({ shear, shaving }).then((curve) => { if (turn === latest) useLab.setState({ curve }); }); // si se ha pedido otra después, esta ya no vale
   }, 250);
 }
 export function runExperiment(scenarios: Scenario[], onProgress: (done: number) => void): Promise<Sample[][]> {
@@ -84,7 +101,7 @@ export function runExperiment(scenarios: Scenario[], onProgress: (done: number) 
   });
 }
 export function resetLab() {
-  useLab.setState({ inputs: DEFAULTS, running: true, timeScale: 1 });
+  useLab.setState({ inputs: DEFAULTS, running: true, timeScale: 1, site: SITE, upkeep: UPKEEP });
   ask(engine, { type: 'inputs', patch: DEFAULTS });
   setClock({}); command('restart'); requestCurve();
 }

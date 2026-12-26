@@ -12,6 +12,8 @@ interface Props {
   xRange?: [number, number]; yRange: [number, number]; height?: number;
   /** Punto de funcionamiento actual, en las unidades del gráfico. */
   point?: [number, number] | null;
+  /** Texto junto al título mientras no hay cursor, si el último dato no dice nada útil. */
+  rest?: string;
   /** Gráficos con la misma clave comparten el cursor. */
   sync?: string;
 }
@@ -24,6 +26,7 @@ export function Plot(p: Props) {
   const describe = (i: number | null | undefined) => {
     const { x, series, unit, digits = 1, xUnit, xDigits = 0, point } = props.current;
     if (!out.current) return;
+    if (i == null && props.current.rest !== undefined) { out.current.textContent = props.current.rest; return; }
     const at = i ?? null, k = at ?? x.length - 1;
     const values = at === null && point ? nf(point[1], digits) : series.filter((s) => s.values[k] != null).map((s) => (series.length > 1 ? `${s.name} ` : '') + nf(s.values[k]!, digits)).join(' · ');
     out.current.textContent = values ? `${values}${unit ? ` ${unit}` : ''}${at !== null ? ` a ${nf(x[k], xDigits)} ${xUnit}` : ''}` : '';
@@ -32,11 +35,11 @@ export function Plot(p: Props) {
   useEffect(() => {
     const el = host.current!, axis = { stroke: INK, font: FONT, grid: { stroke: GRID, width: 1 }, ticks: { show: false } };
     const u = new uPlot({
-      width: el.clientWidth || 300, height: props.current.height ?? 96, legend: { show: false }, padding: [8, 8, 0, 0],
+      width: el.clientWidth || 300, height: props.current.height ?? 96, legend: { show: false }, padding: [8, 16, 0, 0],
       cursor: { y: false, drag: { x: false, y: false }, points: { size: 8 }, ...(p.sync && { sync: { key: p.sync } }) },
       scales: { x: { time: false, range: (_, a, b) => props.current.xRange ?? [a, b] }, y: { range: () => props.current.yRange } },
       axes: [
-        { ...axis, size: 22, gap: 2, values: (_, v) => v.map((t) => nf(t, 0)) },
+        { ...axis, size: 22, gap: 2, values: (_, v) => v.map((t) => nf(t, v.some((q) => q % 1) ? 2 : 0)) },
         { ...axis, size: 34, gap: 4, space: 26, values: (_, v) => v.map((t) => nf(t, v.some((q) => q % 1) ? 1 : 0)) },
       ],
       series: [{}, ...p.series.map((s) => ({ stroke: s.color, width: 2, points: { show: false }, ...(s.dash && { dash: [6, 4], width: 1.5 }) }))],

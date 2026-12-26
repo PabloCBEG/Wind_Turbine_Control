@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { stationRadius } from '../engine/aero';
+import { flapShape, stationRadius } from '../engine/aero';
 import { synchronousSpeed } from '../engine/generator';
 import { DEG, GENERATOR, hubHeight, NREL } from '../model/turbine';
 import { live, simTime, useLab } from '../ui/lab';
@@ -40,9 +40,10 @@ export function BladeForces({ blade }: { blade: number }) {
   useFrame(() => {
     const sections = live.frame?.sections[blade];
     if (!show || !sections) return;
+    const tip = live.frame!.sample.flap[blade];
     sections.forEach((s, i) => {
-      normal.place(i, 0, stationRadius[i], 0, s.normal * SCALE.force, 0, 0);
-      tangential.place(i, 0, stationRadius[i], 0, 0, 0, s.tangential * SCALE.force);
+      normal.place(i, tip * SHAPES[i], stationRadius[i], 0, s.normal * SCALE.force, 0, 0);
+      tangential.place(i, tip * SHAPES[i], stationRadius[i], 0, 0, 0, s.tangential * SCALE.force);
     });
     normal.commit(); tangential.commit();
   });
@@ -53,6 +54,7 @@ export function BladeForces({ blade }: { blade: number }) {
   );
 }
 
+const SHAPES = stationRadius.map(flapShape);
 const HEIGHTS = Array.from({ length: 12 }, (_, i) => 10 + i * 13);
 const UPWIND = -45;
 /** Perfil vertical del viento que entra en el rotor. */

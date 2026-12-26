@@ -113,7 +113,7 @@ export const EXPERIMENTS: Experiment[] = [
     scenarios: ({ wind }) => [{ name: 'A: normal', start: { wind }, change: { order: 'paro' } }, { name: 'B: emergencia', start: { wind }, change: { order: 'emergencia' } }],
   },
   {
-    id: 'turbulencia', name: 'Viento turbulento', rows: ['electricPower', 'powerSpread', 'bendingRange', 'vibration', 'peakShaft', 'peakRpm', 'tripped'],
+    id: 'turbulencia', name: 'Viento turbulento', rows: ['electricPower', 'powerSpread', 'bendingRange', 'bladeFatigue', 'towerFatigue', 'vibration', 'peakShaft', 'peakRpm', 'tripped'],
     question: `¿Cuánto castiga la turbulencia a la máquina? El viento medio es el mismo. En B empieza la turbulencia a los ${CHANGE_AT} s.`,
     parameters: [
       { id: 'wind', label: 'Viento medio', min: 6, max: 22, step: 0.5, initial: 12, unit: 'm/s', digits: 1 },
@@ -132,5 +132,15 @@ export const EXPERIMENTS: Experiment[] = [
     question: `Si la red desaparece, el generador deja de frenar el rotor. ¿Cuánto se acelera? A recibe una orden de parada normal; B pierde la red a los ${CHANGE_AT} s.`,
     parameters: [{ id: 'wind', label: 'Viento', min: 5, max: 24, step: 0.5, initial: 14, unit: 'm/s', digits: 1 }],
     scenarios: ({ wind }) => [{ name: 'A: parada normal', start: { wind }, change: { order: 'paro' } }, { name: 'B: sin red', start: { wind }, change: { fault: 'red' } }],
+  },
+  {
+    id: 'recorte', name: 'Recorte del empuje', rows: ['electricPower', 'thrust', 'tipMax', 'bladeFatigue', 'towerFatigue', 'tripped'],
+    question: 'Girar las palas un poco antes de lo necesario alivia la máquina. ¿A cambio de cuánta potencia? El viento es el mismo en los dos casos.',
+    parameters: [
+      { id: 'wind', label: 'Viento medio', min: 8, max: 18, step: 0.5, initial: 11.5, unit: 'm/s', digits: 1 },
+      { id: 'level', label: 'Turbulencia', min: 0, max: 20, step: 1, initial: 14, unit: '%', digits: 0 },
+      { id: 'trim', label: 'Recorte en B', min: 0, max: 25, step: 1, initial: 15, unit: '%', digits: 0 },
+    ],
+    scenarios: ({ wind, level, trim }) => [{ name: 'A: sin recorte', start: { wind, turbulence: level / 100 }, change: {} }, { name: `B: recorte del ${trim} %`, start: { wind, turbulence: level / 100, shaving: trim / 100 }, change: {} }],
   },
 ];

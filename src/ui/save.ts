@@ -1,9 +1,9 @@
 /** Guarda un archivo de texto. En la vista publicada en claude.ai hay que pedirlo al visor; en el resto, descarga normal. */
 interface Downloads { save: (f: { filename: string; data: string }) => Promise<unknown> }
-interface Host { claude?: { use?: (name: 'downloads') => Promise<Downloads | null> } }
+interface Host { claude?: { use?: (name: string) => Promise<unknown> } }
 
 const host = (window as Host).claude;
-const viewer = host?.use ? host.use('downloads').catch(() => null) : null;
+const viewer = host?.use ? (host.use('downloads') as Promise<Downloads | null>).catch(() => null) : null;
 /** Falso si esta vista no permite descargar: entonces la interfaz solo ofrece copiar. */
 export const canSave: Promise<boolean> = viewer ? viewer.then((d) => !!d) : Promise.resolve(true);
 

@@ -3,13 +3,15 @@ import { Scene } from '../scene/Scene';
 import { Catalog } from './Catalog';
 import { Controls } from './Controls';
 import { useLab, type Panel } from './lab';
+import { BladeBending } from './panels/BladeBending';
 import { BladeSection } from './panels/BladeSection';
 import { ControlPanel } from './panels/Control';
 import { Curve } from './panels/Curve';
 import { EnergyPanel } from './panels/Energy';
 import { Experiments } from './panels/Experiments';
 import { GridPanel } from './panels/Grid';
-import { LessonPanel } from './panels/LessonPanel';
+import { Learn } from './panels/Learn';
+import { Life } from './panels/Life';
 import { Measures } from './panels/Measures';
 import { PartCard } from './PartCard';
 import { Room } from './Room';
@@ -38,9 +40,9 @@ function Header() {
   );
 }
 
-const RotorPanel = () => <><h3>Una sección de la pala</h3><BladeSection /><h3>Curva de potencia</h3><Curve /></>;
+const RotorPanel = () => <><h3>Una sección de la pala</h3><BladeSection /><h3>La pala doblada</h3><BladeBending /><h3>Curva de potencia</h3><Curve /></>;
 const PANELS: [Panel, string, () => ReactNode][] = [
-  ['medidas', 'Medidas', Measures], ['rotor', 'Rotor', RotorPanel], ['energia', 'Energía', EnergyPanel], ['red', 'Red', GridPanel], ['control', 'Control', ControlPanel], ['leccion', 'Lección', LessonPanel], ['ensayos', 'Ensayos', Experiments],
+  ['medidas', 'Medidas', Measures], ['rotor', 'Rotor', RotorPanel], ['energia', 'Energía', EnergyPanel], ['red', 'Red', GridPanel], ['control', 'Control', ControlPanel], ['vida', 'Vida', Life], ['aprender', 'Aprender', Learn], ['ensayos', 'Ensayos', Experiments],
 ];
 
 /** Zona derecha: la ficha de la pieza elegida o uno de los paneles del laboratorio. */

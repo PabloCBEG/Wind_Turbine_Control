@@ -18,7 +18,10 @@ const { X } = M;
 const THIRDS = [0, 1, 2].map((i) => (i * 2 * Math.PI) / 3);
 
 /** Posición calculada por el motor. Entre dos estados se avanza con la velocidad calculada, sin añadir movimiento propio. */
-export const motion = { azimuth: 0, pitches: [0, 0, 0], twist: 0 };
+export const motion = { azimuth: 0, pitches: [0, 0, 0], twist: 0, flap: [0, 0, 0] };
+
+/** Flexión de cada pala, a escala real: desplazamiento de la punta en los ejes de la propia pala, que giran con el paso. */
+const BENDS = THIRDS.map((_, i) => () => { const y = motion.flap[i], p = motion.pitches[i]; return [y * Math.cos(p), y * Math.sin(p)] as const; });
 
 function Rotor() {
   const turning = useRef<(THREE.Group | null)[]>([]);
@@ -39,7 +42,7 @@ function Rotor() {
               <group ref={(g) => { turning.current[2 * i] = g; }}><Piece part="rodamientos-paso" geometry={bearing} finish="acero" /></group>
             </Exploded>
             <Exploded by={[0, 4.5, 0]}>
-              <group ref={(g) => { turning.current[2 * i + 1] = g; }}><Piece part="palas" geometry={blade} finish="pintura" /></group>
+              <group ref={(g) => { turning.current[2 * i + 1] = g; }}><Piece part="palas" geometry={blade} finish="pintura" bend={BENDS[i]} /></group>
             </Exploded>
           </group>
         </group>
@@ -199,7 +202,7 @@ export function Turbine() {
     if (live.frame) {
       const { sample } = live.frame;
       motion.azimuth = sample.azimuth + sample.omega * sinceFrame();
-      motion.pitches = sample.pitches; motion.twist = sample.twist;
+      motion.pitches = sample.pitches; motion.twist = sample.twist; motion.flap = sample.flap;
     }
     const a = drivetrainAngles(motion.azimuth - motion.twist);
     rotor.current!.rotation.x = shaft.current!.rotation.x = motion.azimuth;
