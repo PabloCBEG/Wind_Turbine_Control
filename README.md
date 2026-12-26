@@ -3,6 +3,9 @@
 Simulador 3D de ingeniería de un aerogenerador, en el navegador. Turbina de referencia: NREL 5 MW terrestre,
 con multiplicadora 97:1 y generador de inducción doblemente alimentado (DFIG).
 
+**Web:** <https://pablocbeg.github.io/Wind_Turbine_Control/>. Se actualiza sola con cada cambio en `main` que pase las pruebas.
+El progreso de cada persona se guarda en su navegador; el laboratorio no lo envía a ningún servidor.
+
 **Estado: fase 8 de 8.** Modelo 3D completo movido por un simulador: viento, aerodinámica de pala, eje flexible,
 multiplicadora con pérdidas, generador DFIG con convertidor, bus de continua, sincronización y potencia reactiva, y control
 de par, paso y orientación con ganancias ajustables, arranque, parada normal y de emergencia. Incluye turbulencia, sala de control
@@ -41,4 +44,5 @@ Las hipótesis y límites del modelo están en [docs/MODELO.md](docs/MODELO.md).
 
 ## Licencia
 
-Código MIT. Datos de NREL/ROSCO, Apache 2.0.
+Código MIT. Datos de NREL/ROSCO, Apache 2.0. La web incluye las licencias de las bibliotecas en `licencias.md` y la de los datos en
+`licencia-datos.txt`.
