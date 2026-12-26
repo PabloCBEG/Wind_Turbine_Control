@@ -41,8 +41,30 @@ export const highSpeedOffset = ((GEARBOX.stage3.wheel + GEARBOX.stage3.pinion) /
 export const GENERATOR = { poles: 6, gridFrequency: 50, statorSlots: 72, rotorSlots: 54 } as const;
 export const synchronousRpm = (60 * GENERATOR.gridFrequency) / (GENERATOR.poles / 2);
 
+/**
+ * Control básico de NREL (Jonkman et al., 2009), en el eje rápido. Velocidades en rad/s, par en N·m.
+ * El integrador y los límites están en src/engine/control.ts.
+ */
+export const CONTROL = {
+  ratedPower: 5e6, // W eléctricos
+  ratedMechanicalPower: 5e6 / data.generatorEfficiency,
+  ratedSpeed: data.ratedRotorSpeed * RPM * data.gearRatio,
+  cutInSpeed: 70.16224, region2Speed: 91.21091, region3Speed: 121.6805, region25Slip: 0.1,
+  optimalGain: 2.332287, // N·m/(rad/s)²
+  maxTorque: 47402.91, maxTorqueRate: 15000,
+  pitchKp: 0.01882681, pitchKi: 0.008068634, pitchGainAngle: 0.1099965,
+  maxPitch: 90 * DEG, maxPitchRate: 8 * DEG,
+  filterCorner: 1.570796,
+} as const;
+
+/** Viento de arranque, nominal y de parada, m/s. `rate`: variación máxima al cambiar el viento a mano, m/s² (supuesto). */
+export const WIND = { cutIn: 3, rated: 11.4, cutOut: 25, rate: 1 } as const;
+/** Protección: supuestos de este proyecto, NREL no los publica. */
+export const PROTECTION = { overspeed: 1.2, windAverage: 10 } as const;
+
 export const LIMITS = {
-  rotorRpm: { min: 0, max: 14 },
+  wind: { min: 0, max: 30 },
+  shear: { min: 0, max: 0.4 },
   pitch: { min: 0, max: 90 },
-  yaw: { min: -180, max: 180 },
+  yaw: { min: -60, max: 60 },
 } as const;

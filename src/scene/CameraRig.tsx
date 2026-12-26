@@ -3,12 +3,13 @@ import { useThree } from '@react-three/fiber';
 import { CameraControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { DEG, hubHeight } from '../model/turbine';
+import { useLab } from '../ui/lab';
 import { useStore, type View } from '../ui/store';
 
 /** Encuadres predefinidos: centro y radio (m) en el marco de la góndola, y dirección desde la que se mira. */
 const VIEWS: Record<View, { center: [number, number, number]; radius: number; from: [number, number, number]; fixed?: boolean }> = {
   conjunto: { center: [0, 79, 0], radius: 90, from: [-1, 0.12, 0.75] },
-  rotor: { center: [-5, hubHeight, 0], radius: 66, from: [-1, 0.06, 0.25] },
+  rotor: { center: [-5, hubHeight, 0], radius: 66, from: [-1, 0.1, 1.05] },
   buje: { center: [-5, hubHeight, 0], radius: 5, from: [-1, 0.35, 0.8] },
   gondola: { center: [3.2, 90, 0], radius: 8.2, from: [0.12, 0.42, 1] },
   multiplicadora: { center: [2.8, 89.3, 0], radius: 2.3, from: [-0.42, 0.42, 1] },
@@ -34,7 +35,7 @@ export function CameraRig() {
       center = sphere.center; radius = Math.max(sphere.radius, 0.6);
       dir = c.getPosition(new THREE.Vector3()).sub(c.getTarget(new THREE.Vector3()));
     } else {
-      const v = VIEWS[view.name], up = s.explode, turn = new THREE.Vector3(0, 1, 0), a = v.fixed ? 0 : -s.yaw * DEG;
+      const v = VIEWS[view.name], up = s.explode, turn = new THREE.Vector3(0, 1, 0), a = v.fixed ? 0 : -useLab.getState().inputs.yaw * DEG;
       center = new THREE.Vector3(...v.center); dir = new THREE.Vector3(...v.from);
       radius = v.radius * (1 + up * (v.radius < 20 && !v.fixed ? 0.9 : 0.1));
       if (up && !v.fixed && v.radius < 20) center.add(new THREE.Vector3(view.name === 'generador' ? 7.5 : view.name === 'buje' ? -8 : 2.5, 5, 0).multiplyScalar(up));

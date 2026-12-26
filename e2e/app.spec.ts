@@ -4,6 +4,7 @@ import { PARTS } from '../src/content/parts';
 type Lab = {
   scene: import('three').Scene; camera: import('three').Camera; motion: { azimuth: number };
   store: { getState: () => Record<string, unknown> & { set: (p: object) => void } };
+  live: { frame: { sample: import('../src/engine/simulation').Sample; sections: import('../src/engine/aero').Section[][] } | null };
 };
 declare global { interface Window { __lab: Lab } }
 
@@ -13,7 +14,7 @@ test.beforeEach(async ({ page }) => {
   page.on('pageerror', (e) => list.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') list.push(m.text()); });
   await page.goto('/');
-  await page.waitForFunction(() => window.__lab?.scene.children.length > 3);
+  await page.waitForFunction(() => window.__lab?.scene.children.length > 3 && window.__lab.live.frame);
 });
 test.afterEach(({ page }) => expect(errors.get(page)).toEqual([]));
 
@@ -28,7 +29,9 @@ const drawn = (page: Page, part: string) => page.evaluate((id) => {
   });
   return { n, lo, hi };
 }, part);
-const setState = (page: Page, p: object) => page.evaluate((s) => window.__lab.store.getState().set(s), p);
+const sample = (page: Page) => page.evaluate(() => window.__lab.live.frame!.sample);
+const pause = (page: Page) => page.getByRole('button', { name: 'Pausar' }).click();
+const panel = (page: Page, name: string) => page.getByRole('navigation', { name: 'Laboratorio' }).getByRole('button', { name }).click();
 
 test('todos los componentes se dibujan, se seleccionan y abren su ficha', async ({ page }) => {
   for (const p of PARTS) {
@@ -39,29 +42,33 @@ test('todos los componentes se dibujan, se seleccionan y abren su ficha', async 
 });
 
 test('lo dibujado mide lo que dicen los datos de NREL', async ({ page }) => {
-  await setState(page, { running: false });
-  await page.evaluate(() => { window.__lab.motion.azimuth = 0; });
+  await pause(page);
+  await page.getByRole('button', { name: 'Restablecer' }).click(); // vuelve a azimut 0 y sigue girando
+  await pause(page);
   await page.waitForTimeout(400);
+  const turned = await page.evaluate(() => window.__lab.motion.azimuth % ((2 * Math.PI) / 3));
   const blades = await drawn(page, 'palas'), tower = await drawn(page, 'torre');
-  // Pala vertical arriba: la conicidad (2,5° a barlovento) y la inclinación (5°) se restan; abajo se suman y alejan la punta de la torre.
-  expect(Math.abs(blades.hi[1] - (90 + 63 * Math.cos((2.5 * Math.PI) / 180)))).toBeLessThan(0.3);
+  // Pala más alta: la conicidad (2,5° a barlovento) y la inclinación (5°) se restan arriba; abajo alejan la punta de la torre.
+  const tilt = (5 * Math.PI) / 180, cone = (2.5 * Math.PI) / 180;
+  const tip = Math.max(...[0, 1, 2].map((i) => 90 + 63 * (Math.sin(tilt) * Math.sin(cone) + Math.cos(tilt) * Math.cos(cone) * Math.cos(turned + (i * 2 * Math.PI) / 3))));
+  expect(Math.abs(blades.hi[1] - tip)).toBeLessThan(0.3);
   expect(Math.abs(tower.hi[1] / 87.6 - 1)).toBeLessThan(0.01);
   // Holgura entre la punta inferior y la torre.
   expect(blades.hi[0]).toBeLessThan(-1.9);
 });
 
 test('un clic sobre la escena selecciona la pieza visible', async ({ page }) => {
-  await setState(page, { running: false });
+  await pause(page);
   await page.getByRole('button', { name: 'Generador', exact: true }).click();
   await page.waitForTimeout(2500);
-  const box = (await page.locator('canvas').boundingBox())!;
+  const box = (await page.locator('canvas[data-engine]').boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.locator('.card h2')).toHaveText('Estátor');
 });
 
 test('el generador gira 97 veces más rápido que el rotor', async ({ page }) => {
-  await page.getByRole('button', { name: 'Nominal' }).click();
-  await expect(page.getByTestId('gen-rpm')).toHaveText('1174 rpm');
+  const { omega } = await sample(page);
+  await expect(page.getByTestId('gen-rpm')).toHaveText(`${Math.round((omega * 97 * 30) / Math.PI)} rpm`);
   const turn = () => page.evaluate(() => {
     let a = 0, b = 0;
     window.__lab.scene.traverse((o) => { if (o.userData.part === 'buje') a = o.parent!.parent!.rotation.x; if (o.userData.part === 'rotor-generador') b = o.parent!.parent!.rotation.x; });
@@ -73,7 +80,7 @@ test('el generador gira 97 veces más rápido que el rotor', async ({ page }) =>
 });
 
 test('despiece, corte, ocultar, paso y orientación actúan sobre la geometría', async ({ page }) => {
-  await setState(page, { running: false });
+  await pause(page);
   await page.waitForTimeout(200);
   const before = await drawn(page, 'cubierta');
   await page.locator('#despiece').fill('100');
@@ -96,10 +103,14 @@ test('despiece, corte, ocultar, paso y orientación actúan sobre la geometría'
     return x;
   });
   const flat = await leadingEdge();
+  await page.getByRole('button', { name: 'Paso automático' }).click();
   await page.locator('#paso').fill('90');
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await expect.poll(async () => (await sample(page)).pitch, { timeout: 25000 }).toBeCloseTo(Math.PI / 2, 2); // 8° por segundo
   await expect.poll(leadingEdge).toBeLessThan(flat - 1);
-  await page.locator('#orientacion').fill('90'); // mirando de norte a este: el buje pasa de −X a −Z
-  await expect.poll(async () => (await drawn(page, 'buje')).hi[2]).toBeLessThan(-2);
+  const centre = async () => { const b = await drawn(page, 'buje'); return (b.lo[2] + b.hi[2]) / 2; };
+  await page.locator('#orientacion').fill('60'); // horario desde arriba: el buje pasa de −X hacia −Z
+  await expect.poll(centre).toBeLessThan(-3.5);
 });
 
 test('los dos modos cambian la escena sin errores', async ({ page }) => {
@@ -117,6 +128,70 @@ test('en un móvil no se desborda y se llega a las fichas', async ({ page }) => 
   await page.getByRole('button', { name: 'Piezas' }).click();
   await page.locator('[data-part="etapa-1"]').click();
   await expect(page.locator('.card')).toBeInViewport();
-  await page.getByRole('button', { name: 'Mover' }).click();
-  await expect(page.locator('#rpm')).toBeVisible();
+  await page.getByRole('button', { name: 'Operar' }).click();
+  await expect(page.locator('#viento')).toBeVisible();
+});
+
+test('cambiar el viento llega hasta la potencia, la curva y las fuerzas dibujadas', async ({ page }) => {
+  const before = await sample(page);
+  expect(before.electricPower / 1e6).toBeCloseTo(1.73, 1);
+  await page.locator('#tiempo').selectOption('5');
+  await page.locator('#viento').fill('16');
+  await expect(page.getByTestId('estado')).toContainText('Potencia nominal', { timeout: 40000 });
+  await expect.poll(async () => (await sample(page)).pitch * (180 / Math.PI), { timeout: 20000 }).toBeGreaterThan(9);
+  await expect(page.locator('.plot canvas')).toHaveCount(4);
+  // Cada flecha de empuje mide lo que dice la leyenda: 1 m por cada 500 N/m.
+  await pause(page);
+  await expect.poll(() => page.evaluate(() => {
+    let worst = 0;
+    window.__lab.scene.traverse((o) => {
+      if (o.userData.forces !== 0) return;
+      const head = (o.children[1] as import('three').InstancedMesh).instanceMatrix.array;
+      window.__lab.live.frame!.sections[0].forEach((s, i) => { worst = Math.max(worst, Math.abs(head[i * 16 + 12] - s.normal / 500)); });
+    });
+    return worst;
+  })).toBeLessThan(0.02);
+  await panel(page, 'Curva');
+  await expect(page.locator('.plot canvas')).toHaveCount(3, { timeout: 20000 });
+});
+
+test('embalamiento con paso fijo: la protección para y se puede volver a arrancar', async ({ page }) => {
+  await page.locator('#tiempo').selectOption('5');
+  await page.locator('#viento').fill('16');
+  await page.getByRole('button', { name: 'Paso automático' }).click();
+  await page.locator('#paso').fill('0');
+  await expect(page.getByTestId('estado')).toContainText('Parada de protección', { timeout: 30000 });
+  await page.getByRole('button', { name: 'Paso automático' }).click();
+  await page.getByRole('button', { name: 'Volver a arrancar' }).click({ timeout: 30000 });
+  await expect(page.getByTestId('estado')).not.toContainText('Parada');
+});
+
+test('la lección aplica condiciones y corrige las respuestas', async ({ page }) => {
+  await panel(page, 'Lección');
+  await page.getByRole('button', { name: '10 m/s' }).click();
+  await expect(page.locator('#viento')).toHaveValue('10');
+  await page.getByLabel('Por 2').check();
+  await expect(page.locator('.answer')).toContainText('No es eso');
+  await page.getByLabel('Por 8').check();
+  await expect(page.locator('.answer')).toContainText('Correcto');
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Siguiente' }).click();
+  await page.getByRole('button', { name: 'Ir a los ensayos' }).click();
+  await expect(page.getByRole('button', { name: 'Ejecutar ensayo' })).toBeVisible();
+});
+
+test('un ensayo compara dos casos y exporta los datos', async ({ page }) => {
+  await panel(page, 'Ensayos');
+  await page.getByRole('button', { name: 'Ejecutar ensayo' }).click();
+  await expect(page.getByTestId('conclusion')).toContainText('8,00 veces', { timeout: 60000 });
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Descargar CSV' }).click();
+  const text = await (await import('node:fs/promises')).readFile(await (await download).path(), 'utf8');
+  expect(text.trim().split('\r\n').length).toBe(1 + 2 * 901);
+});
+
+test('la sección de pala muestra el ángulo de ataque calculado', async ({ page }) => {
+  await panel(page, 'Pala');
+  await pause(page);
+  const attack = await page.evaluate(() => (window.__lab.live.frame!.sections[0][12].attack * 180) / Math.PI);
+  await expect(page.getByTestId('ataque')).toHaveText(`${attack.toFixed(1).replace('.', ',')}°`);
 });

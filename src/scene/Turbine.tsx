@@ -2,8 +2,10 @@ import { useMemo, useRef, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { drivetrainAngles, meshExternal } from '../engine/kinematics';
-import { DEG, GEARBOX, NREL, RPM, highSpeedOffset, towerSections } from '../model/turbine';
+import { DEG, GEARBOX, NREL, highSpeedOffset, towerSections } from '../model/turbine';
+import { live, useLab } from '../ui/lab';
 import { useStore } from '../ui/store';
+import { BladeForces, WindProfile } from './Vectors';
 import { bladeGeometry } from './geometry/blade';
 import { polar } from './geometry/gears';
 import * as M from './geometry/machinery';
@@ -15,27 +17,29 @@ type Ref = RefObject<THREE.Group | null>;
 const { X } = M;
 const THIRDS = [0, 1, 2].map((i) => (i * 2 * Math.PI) / 3);
 
-/** Ángulo del rotor compartido con las pruebas y con las guías. */
-export const motion = { azimuth: 0 };
+/** Posición calculada por el motor. Entre dos estados se avanza con la velocidad calculada, sin añadir movimiento propio. */
+export const motion = { azimuth: 0, pitch: 0 };
 
 function Rotor() {
+  const turning = useRef<(THREE.Group | null)[]>([]);
+  useFrame(() => { for (const g of turning.current) if (g) g.rotation.y = -motion.pitch; });
   const blade = useGeometry(bladeGeometry), hub = useGeometry(hubGeometry), bearing = useGeometry(M.pitchBearing);
   const drive = useGeometry(M.pitchDrive), cone = useGeometry(M.spinner);
-  const pitch = useStore((s) => s.pitch) * DEG;
   return (
     <>
       <Piece part="buje" geometry={hub} finish="fundicion" />
       <Exploded by={[-5, 0, 0]}><Piece part="cono" geometry={cone} finish="pintura" /></Exploded>
-      {THIRDS.map((a) => (
+      {THIRDS.map((a, i) => (
         // Eje de pala: girado en azimut, inclinado a barlovento por la conicidad y rotado por el paso.
         <group key={a} rotation={[a, 0, 0]}>
           <group rotation={[0, 0, NREL.precone * DEG]}>
             <Piece part="motores-paso" geometry={drive} finish="armario" position={[0.75, 0, 0.95]} />
+            <BladeForces blade={i} />
             <Exploded by={[0, 1.6, 0]}>
-              <group rotation={[0, -pitch, 0]}><Piece part="rodamientos-paso" geometry={bearing} finish="acero" /></group>
+              <group ref={(g) => { turning.current[2 * i] = g; }}><Piece part="rodamientos-paso" geometry={bearing} finish="acero" /></group>
             </Exploded>
             <Exploded by={[0, 4.5, 0]}>
-              <group rotation={[0, -pitch, 0]}><Piece part="palas" geometry={blade} finish="pintura" /></group>
+              <group ref={(g) => { turning.current[2 * i + 1] = g; }}><Piece part="palas" geometry={blade} finish="pintura" /></group>
             </Exploded>
           </group>
         </group>
@@ -189,9 +193,13 @@ export function Turbine() {
   const explode = useStore((s) => s.explode);
   const normal = useMemo(() => new THREE.Vector3(), []);
 
-  useFrame((_, dt) => {
-    const s = useStore.getState(), yawAngle = -s.yaw * DEG;
-    if (s.running) motion.azimuth += s.rpm * RPM * s.timeScale * Math.min(dt, 0.1);
+  useFrame(() => {
+    const { inputs, running, timeScale } = useLab.getState(), yawAngle = -inputs.yaw * DEG;
+    if (live.frame) {
+      const { sample, pending } = live.frame, since = running ? Math.min(0.25, (performance.now() - live.stamp) / 1000) * timeScale : 0;
+      motion.azimuth = sample.azimuth + sample.omega * (pending + since);
+      motion.pitch = sample.pitch;
+    }
     const a = drivetrainAngles(motion.azimuth);
     rotor.current!.rotation.x = shaft.current!.rotation.x = motion.azimuth;
     const stage = (r: StageRefs, v: typeof a.stage1, g: typeof GEARBOX.stage1 | typeof GEARBOX.stage2) => {
@@ -216,6 +224,7 @@ export function Turbine() {
 
   return (
     <ExplodeProvider value={explode}>
+      <WindProfile />
       <Tower />
       <group position={[0, NREL.towerHeight, 0]}>
         <Exploded by={[0, 5, 0]}>

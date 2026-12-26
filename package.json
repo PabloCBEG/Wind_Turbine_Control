@@ -1,6 +1,6 @@
 {
   "name": "wind-turbine-lab",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -22,6 +22,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.188.0",
+    "uplot": "^1.6.32",
     "zustand": "^5.1.1"
   },
   "devDependencies": {

@@ -1,0 +1,36 @@
+/** Ensayos comparables: cada escenario parte de su punto estacionario y cambia una condición a los 10 s. */
+import { CHANGE_AT, DURATION, RECORD_EVERY, type Scenario } from './protocol';
+import { Simulation, STEP, type Sample } from './simulation';
+
+export function* runScenario(s: Scenario): Generator<number, Sample[]> {
+  const sim = new Simulation(s.start), out = [sim.sample()], total = Math.round(DURATION / STEP), at = Math.round(CHANGE_AT / STEP);
+  for (let i = 0; i < total; i++) {
+    if (i === at) sim.set(s.change);
+    sim.step();
+    if ((i + 1) % RECORD_EVERY === 0) out.push(sim.sample());
+    if (i % 100 === 0) yield i / total;
+  }
+  return out;
+}
+
+export interface Summary { wind: number; windPower: number; rpm: number; pitch: number; electricPower: number; cp: number | null; thrust: number; peakRpm: number; tripped: boolean }
+/** Medias de los últimos 10 s, cuando el transitorio ya ha pasado, y velocidad máxima de todo el ensayo. */
+export function summarize(run: Sample[]): Summary {
+  const end = run.filter((s) => s.time > DURATION - 10), mean = (f: (s: Sample) => number) => end.reduce((t, s) => t + f(s), 0) / end.length;
+  const windPower = mean((s) => s.windPower);
+  return {
+    wind: mean((s) => s.wind), windPower, rpm: mean((s) => s.omega) * (30 / Math.PI), pitch: mean((s) => s.pitch) * (180 / Math.PI),
+    electricPower: mean((s) => s.electricPower), cp: windPower > 0 ? mean((s) => s.rotorPower) / windPower : null, thrust: mean((s) => s.thrust),
+    peakRpm: Math.max(...run.map((s) => s.omega)) * (30 / Math.PI), tripped: run.some((s) => s.trip),
+  };
+}
+
+const n = (v: number | null, d = 4) => (v === null ? '' : v.toFixed(d));
+/** CSV con punto decimal y coma como separador; las unidades van en la cabecera. */
+export function toCsv(runs: { name: string; samples: Sample[] }[]): string {
+  const head = 'escenario,tiempo_s,viento_m_s,velocidad_rotor_rpm,paso_grados,potencia_viento_W,potencia_rotor_W,potencia_electrica_W,Cp,TSR,par_rotor_N_m,par_generador_N_m,empuje_N,estado';
+  return [head, ...runs.flatMap((r) => r.samples.map((s) => [
+    `"${r.name}"`, n(s.time, 2), n(s.wind, 3), n(s.omega * (30 / Math.PI)), n(s.pitch * (180 / Math.PI)), n(s.windPower, 0), n(s.rotorPower, 0),
+    n(s.electricPower, 0), n(s.cp), n(s.tsr), n(s.torque, 0), n(s.generatorTorque, 1), n(s.thrust, 0), s.status,
+  ].join(',')))].join('\r\n') + '\r\n';
+}
