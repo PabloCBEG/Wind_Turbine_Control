@@ -106,7 +106,27 @@ export const BRAKE = { torque: 28116.2, time: 0.6 } as const;
 /** Velocidad de paso en una parada normal, rad/s (supuesto): más suave que la de emergencia. */
 export const STOP_PITCH_RATE = 2 * DEG;
 
+/** Masa de una pala, kg, y amortiguamiento estructural de la torre, fracción del crítico: valores de NREL. */
+export const TOWER_MODE = { bladeMass: 17740, damping: 0.01 } as const;
+
+/**
+ * Temperaturas: un nodo por equipo, C·dT/dt = pérdidas − h·(T − ambiente). Supuestos de este proyecto, elegidos para dar unos 60 °C
+ * en el aceite y 95 °C en los devanados a plena carga. `capacity`, J/K: solo lo que responde en minutos (aceite y superficies de
+ * los dientes; cobre). `failed`: parte de la refrigeración que queda cuando fallan bombas o ventiladores.
+ */
+export const THERMAL = {
+  ambient: 20,
+  oil: { capacity: 2e6, conductance: 3300, warning: 75, trip: 85 },
+  winding: { capacity: 1e6, conductance: 2000, warning: 120, trip: 140 },
+  failed: 0.15,
+} as const;
+/** Avisos y protecciones de vigilancia: supuestos. Aceleración eficaz de la góndola en m/s²; velocidad, fracción de la nominal. */
+export const MONITOR = { vibration: { warning: 0.7, trip: 1.2, average: 10 }, speed: 1.1, yaw: 15, pitchError: 2, production: 0.88, productionAverage: 60 } as const;
+/** Desvío de la veleta averiada, °. */
+export const VANE_OFFSET = 25;
+
 export const LIMITS = {
+  turbulence: { min: 0, max: 0.2 },
   wind: { min: 0, max: 30 },
   shear: { min: 0, max: 0.4 },
   pitch: { min: 0, max: 90 },

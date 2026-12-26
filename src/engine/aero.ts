@@ -138,8 +138,8 @@ export function bladeLoads(wind: Wind, omega: number, pitch: number, yaw: number
 
 export interface RotorLoads { torque: number; thrust: number; blades: BladeLoads[] }
 
-export function rotorLoads(wind: Wind, omega: number, pitch: number, yaw: number, azimuth: number, detail = false): RotorLoads {
-  const blades = Array.from({ length: BLADES }, (_, i) => bladeLoads(wind, omega, pitch, yaw, azimuth + (i * 2 * Math.PI) / BLADES, detail));
+export function rotorLoads(wind: Wind, omega: number, pitch: number | readonly number[], yaw: number, azimuth: number, detail = false): RotorLoads {
+  const blades = Array.from({ length: BLADES }, (_, i) => bladeLoads(wind, omega, typeof pitch === 'number' ? pitch : pitch[i], yaw, azimuth + (i * 2 * Math.PI) / BLADES, detail));
   return { torque: blades.reduce((s, b) => s + b.torque, 0), thrust: blades.reduce((s, b) => s + b.thrust, 0), blades };
 }
 

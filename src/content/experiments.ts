@@ -112,4 +112,25 @@ export const EXPERIMENTS: Experiment[] = [
     parameters: [{ id: 'wind', label: 'Viento', min: 5, max: 24, step: 0.5, initial: 12, unit: 'm/s', digits: 1 }],
     scenarios: ({ wind }) => [{ name: 'A: normal', start: { wind }, change: { order: 'paro' } }, { name: 'B: emergencia', start: { wind }, change: { order: 'emergencia' } }],
   },
+  {
+    id: 'turbulencia', name: 'Viento turbulento', rows: ['electricPower', 'powerSpread', 'bendingRange', 'vibration', 'peakShaft', 'peakRpm', 'tripped'],
+    question: `¿Cuánto castiga la turbulencia a la máquina? El viento medio es el mismo. En B empieza la turbulencia a los ${CHANGE_AT} s.`,
+    parameters: [
+      { id: 'wind', label: 'Viento medio', min: 6, max: 22, step: 0.5, initial: 12, unit: 'm/s', digits: 1 },
+      { id: 'level', label: 'Turbulencia en B', min: 2, max: 20, step: 1, initial: 16, unit: '%', digits: 0 },
+    ],
+    scenarios: ({ wind, level }) => [{ name: 'A: viento constante', start: { wind }, change: {} }, { name: `B: ${level} %`, start: { wind }, change: { turbulence: level / 100 } }],
+  },
+  {
+    id: 'veleta', name: 'Veleta averiada', rows: ['electricPower', 'cp', 'rpm', 'thrust', 'tripped'],
+    question: `¿Se nota una veleta que mide mal? A está sana; en B la veleta indica 25° de más desde los ${CHANGE_AT} s.`,
+    parameters: [{ id: 'wind', label: 'Viento', min: 5, max: 16, step: 0.5, initial: 8, unit: 'm/s', digits: 1 }],
+    scenarios: ({ wind }) => [{ name: 'A: sana', start: { wind }, change: {}, duration: 180 }, { name: 'B: averiada', start: { wind }, change: { fault: 'veleta' }, duration: 180 }],
+  },
+  {
+    id: 'perdida-red', name: 'Pérdida de la red', rows: ['peakRpm', 'peakShaft', 'vibration', 'pitch', 'tripped'],
+    question: `Si la red desaparece, el generador deja de frenar el rotor. ¿Cuánto se acelera? A recibe una orden de parada normal; B pierde la red a los ${CHANGE_AT} s.`,
+    parameters: [{ id: 'wind', label: 'Viento', min: 5, max: 24, step: 0.5, initial: 14, unit: 'm/s', digits: 1 }],
+    scenarios: ({ wind }) => [{ name: 'A: parada normal', start: { wind }, change: { order: 'paro' } }, { name: 'B: sin red', start: { wind }, change: { fault: 'red' } }],
+  },
 ];

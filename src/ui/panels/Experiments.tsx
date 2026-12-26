@@ -23,6 +23,9 @@ const ROWS: [Row, string, (s: Summary) => string][] = [
   ['pitch', 'Paso de pala', (s) => `${nf(s.pitch, 1)}°`],
   ['thrust', 'Empuje', (s) => `${nf(s.thrust / 1e3)} kN`],
   ['peakRpm', 'Velocidad máxima del rotor', (s) => `${nf(s.peakRpm, 2)} rpm`],
+  ['powerSpread', 'Variación de la potencia (desviación típica)', (s) => power(s.powerSpread)],
+  ['bendingRange', 'Variación de la flexión de pala', (s) => `${nf(s.bendingRange / 1e6, 2)} MN·m`],
+  ['vibration', 'Vibración máxima de la góndola', (s) => `${nf(s.vibration, 2)} m/s²`],
   ['tripped', 'Parada de protección', (s) => (s.tripped ? 'sí' : 'no')],
   ['overshoot', 'Sobrepaso de velocidad', (s) => `${nf(s.overshoot, 1)} %`],
   ['settling', 'Tiempo hasta estabilizarse a ±1 %', (s) => (s.settling === null ? 'no se estabiliza' : `${nf(s.settling)} s`)],
@@ -70,7 +73,7 @@ export function Experiments() {
           {plot('Potencia generada', 'MW', 2, (s) => s.electricPower / 1e6, 1)}
           {plot('Velocidad del rotor', 'rpm', 2, (s) => s.omega / RPM, 14)}
           {plot('Paso de pala', '°', 1, (s) => (s.pitch * 180) / Math.PI, 10)}
-          {result.id === 'orientacion' && plot('Error de orientación', '°', 1, (s) => s.heading - s.direction, 5)}
+          {(result.id === 'orientacion' || result.id === 'veleta') && plot('Error de orientación', '°', 1, (s) => s.heading - s.direction, 5)}
           <p className="help">Eje horizontal: segundos desde el inicio. Los ensayos usan una copia aparte del simulador y no alteran la turbina de la escena.</p>
           <div className="toggles">
             {savable && <button className="toggle" onClick={() => void saveText(`ensayo-${result.id}.csv`, csv()).then(() => setNotice(''), () => setNotice('No se ha guardado el archivo.'))}>Descargar CSV</button>}

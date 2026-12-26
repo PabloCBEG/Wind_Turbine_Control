@@ -15,7 +15,10 @@ interface Lab {
 export const HISTORY = 60; // s
 
 /** Estado a ritmo de fotograma; se lee en el bucle de dibujo sin pasar por React. */
-export const live = { frame: null as Frame | null, stamp: 0, history: [] as Sample[] };
+export const live = { frame: null as Frame | null, stamp: 0, history: [] as Sample[],
+  /** Una muestra por segundo de los últimos diez minutos, para las tendencias. */
+  trend: [] as Sample[] };
+export const TREND = 600; // s
 
 /** Segundos simulados desde el último estado recibido: solo sirven para dibujar entre dos estados. */
 export function sinceFrame() {
@@ -32,9 +35,11 @@ let shown = 0, job = 0;
 engine.onmessage = ({ data }: MessageEvent<Reply>) => {
   if (data.type !== 'frame') return;
   live.frame = data.frame; live.stamp = performance.now();
-  const h = live.history;
-  if (h.length && data.frame.history[0]?.time === 0) h.length = 0; // se ha reiniciado
+  const h = live.history, { trend } = live;
+  if (h.length && data.frame.history[0]?.time === 0) h.length = trend.length = 0; // se ha reiniciado
   h.push(...data.frame.history);
+  for (const s of data.frame.history) if (!trend.length || s.time - trend.at(-1)!.time > 0.99) trend.push(s);
+  if (trend.length > TREND) trend.splice(0, trend.length - TREND);
   const from = h.findIndex((s) => s.time >= data.frame.sample.time - HISTORY);
   if (from > 0) h.splice(0, from);
   if (live.stamp - shown > 95 || !useLab.getState().running) { shown = live.stamp; useLab.setState({ frame: data.frame }); }
@@ -46,7 +51,7 @@ bench.onmessage = ({ data }: MessageEvent<Reply>) => { if ('id' in data) jobs.ge
 const clamp = (v: number, l: { min: number; max: number }) => Math.min(l.max, Math.max(l.min, Number.isFinite(v) ? v : 0));
 export function setInputs(patch: Partial<Inputs>) {
   const p = { ...patch };
-  for (const k of ['wind', 'shear', 'pitch', 'yaw', 'direction', 'reactive', 'kp', 'ki', 'kd', 'torqueGain'] as const) if (p[k] !== undefined) p[k] = clamp(p[k], LIMITS[k]);
+  for (const k of ['wind', 'shear', 'pitch', 'yaw', 'direction', 'reactive', 'kp', 'ki', 'kd', 'torqueGain', 'turbulence'] as const) if (p[k] !== undefined) p[k] = clamp(p[k], LIMITS[k]);
   useLab.setState((s) => ({ inputs: { ...s.inputs, ...p } }));
   ask(engine, { type: 'inputs', patch: p });
   if (p.shear !== undefined) requestCurve();

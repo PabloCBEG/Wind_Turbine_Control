@@ -1,5 +1,6 @@
 /** Mensajes entre la interfaz y el motor, que corre en un Web Worker. */
 import type { Section } from './aero';
+import type { Event } from './monitor';
 import type { Scope } from './electrical';
 import type { Inputs, Sample } from './simulation';
 
@@ -19,7 +20,7 @@ export const DURATION = 90;
 export const RECORD_EVERY = 5;
 
 export interface CurvePoint { wind: number; omega: number; pitch: number; electric: number; thrust: number; cp: number; available: number }
-export interface Frame { sample: Sample; sections: Section[][]; history: Sample[]; scope: Scope; canRearm: boolean; gusting: boolean; pending: number }
+export interface Frame { sample: Sample; sections: Section[][]; history: Sample[]; scope: Scope; log: Event[]; canRearm: boolean; gusting: boolean; pending: number }
 
 export type Request =
   | { type: 'inputs'; patch: Partial<Inputs> }

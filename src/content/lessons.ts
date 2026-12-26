@@ -17,7 +17,7 @@ export interface Step {
 
 const m = (body: string) => `<math display="block">${body}</math>`;
 const half = '<mfrac><mn>1</mn><mn>2</mn></mfrac>', cp = '<msub><mi>C</mi><mi>p</mi></msub>', cube = '<msup><mi>v</mi><mn>3</mn></msup>';
-const auto = (speed: number) => ({ wind: speed, autoPitch: true, yaw: 0, reactive: 0, direction: 0, autoYaw: true, order: 'marcha' as const, ...NREL_TUNING });
+const auto = (speed: number) => ({ wind: speed, autoPitch: true, yaw: 0, reactive: 0, direction: 0, autoYaw: true, order: 'marcha' as const, turbulence: 0, fault: null, ...NREL_TUNING });
 
 export interface Lesson { title: string; steps: Step[] }
 
@@ -316,4 +316,74 @@ const control: Lesson = {
   ],
 };
 
-export const LESSONS: Lesson[] = [wind, generator, grid, control];
+const operation: Lesson = {
+  title: 'Operar y diagnosticar',
+  steps: [
+    {
+      title: 'El viento nunca está quieto',
+      text: [
+        'El viento real sube y baja sin parar porque arrastra remolinos de todos los tamaños. Eso es la turbulencia. Se mide comparando cuánto varía con su valor medio.',
+        'Los remolinos grandes cambian la potencia. Los que pasan cada pocos segundos sacuden palas, eje y torre, y cada sacudida gasta un poco de su vida.',
+      ],
+      equation: {
+        math: m('<mi>σ</mi><mo>=</mo><msub><mi>I</mi><mtext>ref</mtext></msub><mo>(</mo><mn>0,75</mn><mi>v</mi><mo>+</mo><mn>5,6</mn><mo>)</mo>'),
+        symbols: 'σ: desviación típica del viento (m/s). I_ref: intensidad de referencia; 0,16 en los emplazamientos más turbulentos de la norma IEC. v: viento medio (m/s).',
+      },
+      prompt: 'Con 18 m/s de media, turbulencia de', conditions: [{ label: '0 %', inputs: auto(18) }, { label: '16 %', inputs: { ...auto(18), turbulence: 0.16 } }],
+      readings: (s) => [['Viento', `${nf(s.wind, 1)} m/s`], ['Potencia generada', power(s.electricPower)], ['Paso de pala', `${nf(s.pitch / DEG, 1)}°`], ['Vibración', `${nf(s.vibration, 2)} m/s²`]],
+      question: {
+        text: 'Con 18 m/s y turbulencia, la potencia apenas cambia. ¿A costa de qué?',
+        options: ['De girar las palas continuamente', 'De desconectar el generador a ratos', 'De nada: la turbulencia no afecta por encima de la potencia nominal'], answer: 0,
+        why: 'El control compensa cada cambio con el paso. Los accionamientos trabajan sin descanso y las cargas en palas y torre siguen variando.',
+      },
+    },
+    {
+      title: 'Avisar antes de parar',
+      text: [
+        'La sala de control vigila temperaturas, vibración y velocidad. Cada medida tiene dos límites: con el primero avisa y con el segundo para la turbina.',
+        'Provoca la avería, pon el tiempo 20 veces más rápido y sigue la temperatura del aceite. Tardará unos minutos simulados.',
+      ],
+      prompt: 'Con 13 m/s, refrigeración de la multiplicadora', conditions: [{ label: 'Bien', inputs: auto(13) }, { label: 'Averiada', inputs: { ...auto(13), fault: 'multiplicadora' } }],
+      readings: (s) => [['Aceite', `${nf(s.oil)} °C`], ['Pérdidas en la multiplicadora', power(s.gearboxLoss)], ['Avisos activos', nf(s.alarms.length)], ['Potencia generada', power(s.electricPower)]],
+      question: {
+        text: '¿Para qué sirve que el aviso llegue varios minutos antes que la parada?',
+        options: ['Para actuar a tiempo, por ejemplo reduciendo carga o mandando a alguien', 'Para que el aceite se enfríe solo', 'Para nada: es un margen de error del sensor'], answer: 0,
+        why: 'El calor se acumula despacio. Ese tiempo permite planificar la reparación en lugar de sufrir una parada por sorpresa.',
+      },
+    },
+    {
+      title: 'Una avería que no se ve',
+      text: [
+        'Una veleta torcida engaña al control: la góndola se orienta donde le dicen y la veleta indica error cero.',
+        'Ninguna máquina falla, pero falta potencia. Se descubre comparando la que da con la que debería dar para ese viento. Espera unos tres minutos simulados.',
+      ],
+      prompt: 'Con 8 m/s, veleta', conditions: [{ label: 'Sana', inputs: auto(8) }, { label: 'Desviada', inputs: { ...auto(8), fault: 'veleta' } }],
+      readings: (s) => [['Error según la veleta', `${nf(s.measuredYaw, 1)}°`], ['Error real', `${nf(error(s), 1)}°`], ['Potencia generada', power(s.electricPower)], ['Frente a la esperada', s.production === null ? '—' : `${nf(s.production * 100)} %`]],
+      question: {
+        text: '¿Qué dato delata la avería en una turbina real, donde no se conoce el error verdadero?',
+        options: ['El error que indica la veleta', 'La temperatura del generador', 'La producción, menor que la esperada para ese viento'], answer: 2,
+        why: 'La veleta dice que todo va bien. La curva de potencia es una referencia independiente, y por eso se vigila en todos los parques.',
+      },
+    },
+    {
+      title: 'Cuando desaparece la red',
+      text: [
+        'El generador frena el rotor porque entrega energía a la red. Si la red desaparece, ese freno desaparece con ella y el viento sigue empujando.',
+        'La protección gira las palas a bandera a toda velocidad. Hasta que lo consigue, el rotor se acelera.',
+      ],
+      equation: {
+        math: m('<mi>J</mi><mfrac><mrow><mi>d</mi><mi>ω</mi></mrow><mrow><mi>d</mi><mi>t</mi></mrow></mfrac><mo>=</mo><msub><mi>Q</mi><mtext>viento</mtext></msub><mo>−</mo><msub><mi>Q</mi><mtext>generador</mtext></msub>'),
+        symbols: 'J: inercia de rotor y generador (kg·m²). ω: velocidad de giro (rad/s). Q: par (N·m).',
+      },
+      prompt: 'Con 14 m/s, red', conditions: [{ label: 'Conectada', inputs: auto(14) }, { label: 'Perdida', inputs: { ...auto(14), fault: 'red' } }],
+      readings: (s) => [['Velocidad del rotor', `${nf(s.omega / RPM, 2)} rpm`], ['Par del viento', `${nf(s.torque / 1e6, 2)} MN·m`], ['Par del generador', `${nf(s.generatorTorque / 1e3, 1)} kN·m`], ['Paso de pala', `${nf(s.pitch / DEG, 1)}°`]],
+      question: {
+        text: 'Justo después de perder la red, ¿qué hace la velocidad del rotor?',
+        options: ['Baja enseguida', 'Sube unos instantes y luego baja', 'Se mantiene'], answer: 1,
+        why: 'Al principio el par del viento no tiene oposición. En pocos segundos las palas giran lo suficiente para que ese par cambie de signo.',
+      },
+    },
+  ],
+};
+
+export const LESSONS: Lesson[] = [wind, generator, grid, control, operation];

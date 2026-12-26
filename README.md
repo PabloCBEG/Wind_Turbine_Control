@@ -3,12 +3,13 @@
 Simulador 3D de ingeniería de un aerogenerador, en el navegador. Turbina de referencia: NREL 5 MW terrestre,
 con multiplicadora 97:1 y generador de inducción doblemente alimentado (DFIG).
 
-**Estado: fase 5 de 8.** Modelo 3D completo movido por un simulador: viento, aerodinámica de pala, eje flexible,
+**Estado: fase 6 de 8.** Modelo 3D completo movido por un simulador: viento, aerodinámica de pala, eje flexible,
 multiplicadora con pérdidas, generador DFIG con convertidor, bus de continua, sincronización y potencia reactiva, y control
-de par, paso y orientación con ganancias ajustables, arranque, parada normal y de emergencia. Incluye curva de potencia,
-balance de energía, osciloscopio, cuatro lecciones guiadas y diez ensayos con exportación a CSV.
+de par, paso y orientación con ganancias ajustables, arranque, parada normal y de emergencia. Incluye turbulencia, sala de control
+con avisos y registro, averías provocables, curva de potencia, balance de energía, osciloscopio, cinco lecciones guiadas y
+trece ensayos con exportación a CSV.
 
-Pendiente: sala de control y fallos (fase 6), resto de lecciones (fase 7), y cargas estructurales, fatiga y temperatura (fase 8).
+Pendiente: resto de lecciones (fase 7), y cargas estructurales, fatiga y temperatura (fase 8).
 
 ## Uso
 
