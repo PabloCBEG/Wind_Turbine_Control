@@ -36,9 +36,11 @@ describe('torre y temperaturas', () => {
 });
 
 describe('averías', () => {
-  it('ni un arranque ni la turbulencia dan falsos avisos de producción', () => {
+  it('un arranque y una subida de viento no dan falsos avisos', () => {
     const a = new Simulation({ wind: 9, order: 'paro' }); a.set({ order: 'marcha' }); a.run(200); a.set({ wind: 14 }); a.run(60);
     expect(codes(a, 'aviso')).toEqual([]); expect(a.sample().production).not.toBeNull();
+  });
+  it('la turbulencia no da falsos avisos', () => {
     const b = new Simulation({ wind: 9, turbulence: 0.16 }); b.run(200); expect(codes(b, 'aviso')).toEqual([]);
   });
   it('sin refrigeración, avisa antes de parar', () => {
