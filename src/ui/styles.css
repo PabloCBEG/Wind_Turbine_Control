@@ -30,6 +30,9 @@ nav button[aria-pressed=true] { color: var(--accent); font-weight: 500; backgrou
 
 .catalog-toggle { display: none; }
 .catalog { grid-area: 2 / 1; z-index: 2; overflow-y: auto; padding: 8px 0 16px; background: var(--panel); border-right: 1px solid var(--line); scrollbar-width: thin; }
+.catalog .about { margin: 16px 16px 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--soft); }
+.about a { color: var(--accent); }
+.unsupported { max-width: 34em; margin: 20vh auto 0; padding: 0 20px; } .unsupported p { margin-top: 12px; }
 .catalog h2 { display: flex; align-items: center; gap: 8px; padding: 10px 8px 2px 16px; font-size: 14px; font-weight: 600; }
 i { flex: none; width: 10px; height: 10px; border-radius: 2px; }
 .catalog li { display: flex; align-items: center; padding-right: 8px; }
@@ -147,7 +150,7 @@ select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; ba
   .catalog { grid-area: 2 / 1; width: min(300px, 86vw); padding-top: 58px; }
   .pick { padding-block: 10px; } .eye { width: 44px; height: 40px; }
   .side { grid-area: 3 / 1; padding: 0; gap: 0; max-height: 44dvh; }
-  .side nav { border-radius: 0; border-width: 1px 0 0; overflow-x: auto; scrollbar-width: none; } .side nav button { flex: 1; min-height: 44px; padding: 7px 4px; font-size: 14px; }
+  .side nav { border-radius: 0; border-width: 1px 0 0; overflow-x: auto; scrollbar-width: none; } .side nav button { flex: 1 0 auto; min-height: 44px; padding: 7px 9px; font-size: 14px; }
   .in-room { grid-template-columns: minmax(0, 1fr); } .in-room .stage { grid-area: 2 / 1 !important; } .room { grid-area: 3 / 1; max-height: 56dvh; } .room .card { border-width: 1px; border-radius: 8px; }
   .card { border-radius: 0; border-width: 1px 0 0; }
   .controls { grid-area: 4 / 1; display: block; padding: 0; }
@@ -157,3 +160,5 @@ select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; ba
   [data-tab=ver] .inspect, [data-tab=operar] .motion { display: grid; }
   .sliders { grid-template-columns: 1fr; gap: 4px; } .slider input { height: 32px; } .toggle { min-height: 40px; }
 }
+/* En un móvil el título no cabe: queda solo para lectores de pantalla. */
+@media (max-width: 480px) { header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }

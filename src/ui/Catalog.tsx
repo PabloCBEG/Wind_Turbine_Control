@@ -8,6 +8,8 @@ const Eye = ({ off }: { off: boolean }) => (
   </svg>
 );
 
+const REPO = 'https://github.com/PabloCBEG/Wind_Turbine_Control';
+
 /** Lista de componentes por subsistema, con visibilidad individual y por grupo. */
 export function Catalog({ onPick }: { onPick: () => void }) {
   const hidden = useStore((s) => s.hidden), selected = useStore((s) => s.selected), hovered = useStore((s) => s.hovered);
@@ -36,6 +38,7 @@ export function Catalog({ onPick }: { onPick: () => void }) {
         );
       })}
       {anyHidden && <button className="show-all" onClick={() => set({ hidden: {} })}>Mostrar todas</button>}
+      <p className="about">Simulador educativo: no sirve para diseñar ni operar una turbina real. <a href={`${REPO}/blob/main/docs/MODELO.md`} target="_blank" rel="noreferrer">Hipótesis y límites</a> · <a href={REPO} target="_blank" rel="noreferrer">Código y licencias</a></p>
     </aside>
   );
 }
